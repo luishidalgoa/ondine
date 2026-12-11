@@ -32,6 +32,8 @@ es un acuerdo de buena voluntad: está verificado.
 
 ## [Unreleased]
 
+## [1.23.3] - 2026-12-11
+
 ### Cambiado
 
 - **Los presets ya no fijan el caudal del audio.** «Ligero para móvil (720p)» dejaba el audio en 128 kb fijos, y
