@@ -557,6 +557,7 @@
               <DataGrid.ContextMenu>
                 <ContextMenu Name="ctxTable">
                   <MenuItem Name="miCtxRemove" Header="{i:T MainCtxQuitar}" InputGesture="Delete"/>
+                  <MenuItem Name="miCtxQuitarTerminados" Header="{i:T MainCtxQuitarTerminados}"/>
                   <MenuItem Name="miCtxRecycle" Header="{i:T MainCtxPapelera}"/>
                   <Separator/>
                   <!-- Quitar un doblaje o unos subtitulos que no vas a usar NO necesita

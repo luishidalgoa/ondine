@@ -430,7 +430,11 @@ public sealed partial class Textos
     public string MainCtxPistas =>
         Idioma.Elegir("Remove audio or subtitle tracks…", "Quitar pistas de audio o subtítulos…");
 
-    public string MainCtxAbrirCarpeta => Idioma.Elegir("Open containing folder", "Abrir carpeta contenedora");
+    public string MainCtxAbrirCarpeta => Idioma.Elegir("Show in folder", "Mostrar en la carpeta");
+    public string MainCtxQuitarTerminados => Idioma.Elegir("Clear finished videos", "Quitar los terminados");
+    // {0} = cuántas filas.
+    public string MainQuitadosTerminados => Idioma.Elegir("{0} finished videos cleared from the list", "{0} terminados quitados de la lista");
+    public string MainNadaTerminado => Idioma.Elegir("There are no finished videos to clear", "No hay terminados que quitar");
     public string MainCtxCopiarRuta => Idioma.Elegir("Copy path", "Copiar ruta");
 
     // ── Estado vacío ────────────────────────────────────────────────────────
@@ -798,6 +802,9 @@ public sealed partial class Textos
     public string MainGrupoEnCola => Idioma.Elegir(
         "In the queue · {0} video(s), compressed in this order",
         "En la cola · {0} vídeo(s), se comprimen en este orden");
+
+    // {0} = ruta de la carpeta · {1} = cuántos vídeos.
+    public string MainGrupoCarpeta => Idioma.Elegir("{0}  ·  {1} video(s)", "{0}  ·  {1} vídeo(s)");
 
     public string MainGrupoAnalizados => Idioma.Elegir(
         "Analysed · not in the queue · {0} video(s)",

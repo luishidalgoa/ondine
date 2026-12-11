@@ -41,6 +41,17 @@ public sealed class Preset
     public int ACodec { get; set; }
 
     /// <summary>
+    /// Los canales de audio, como índice del desplegable «Canales»: 0 = «Como vengan», 1 = «Bajar a estéreo».
+    ///
+    /// <para>
+    /// Cambiar de preset tiene que dejarlos donde el preset dice. Antes el preset no los guardaba, así que
+    /// quien había puesto «Bajar a estéreo» lo arrastraba a todos los demás sin verlo. Los presets guardados
+    /// antes de que existiera el campo no traen la clave y quedan en 0, que es lo que ya hacían.
+    /// </para>
+    /// </summary>
+    public int Mezcla { get; set; }
+
+    /// <summary>
     /// Ya no se usa: «analizar subcarpetas» es un ajuste de exploración del usuario
     /// (Preferencias), no parte de la receta de codificación. Se conserva la propiedad
     /// para que los presets guardados con versiones antiguas se sigan leyendo.
@@ -66,14 +77,18 @@ public static class PresetStore
 
     public static List<Preset> Factory() => new()
     {
-        // ACodec = 1 (AAC) en los que eligen caudal: elegir un caudal ES pedir que se
-        // recodifique, y desde que el motor dejo de suponerlo hay que decirlo. Los que no
-        // tocan el audio se quedan en 0 = «Sin tocar», que ahora copia de verdad.
-        new() { Name = T.PresetEquilibrado,     Factory = true, Fmt = 0, Codec = 0, Quality = 0, Res = 0, Audio = 0, ACodec = 0 },
-        new() { Name = T.PresetCompatibilidad,  Factory = true, Fmt = 1, Codec = 1, Quality = 2, Res = 0, Audio = 1, ACodec = 1 },
-        new() { Name = T.PresetArchivar,        Factory = true, Fmt = 0, Codec = 2, Quality = 2, Res = 0, Audio = 0, ACodec = 0 },
-        new() { Name = T.PresetMovil,           Factory = true, Fmt = 1, Codec = 0, Quality = 0, Res = 2, Audio = 3, ACodec = 1 },
-        new() { Name = T.PresetSoloAudio,       Factory = true, Fmt = 3, Codec = 0, Quality = 0, Res = 0, Audio = 3, ACodec = 1 },
+        // Ningún preset fija el caudal del audio: Audio = 0 es «Automático» en todos, que conserva la
+        // calidad que traía el original (copia la pista si el contenedor la admite; si hay que
+        // recodificar, el motor elige 192 kbps en estéreo o 448 en 5.1 y no uno fijo que la baje).
+        // Y los canales (Mezcla = 0) vuelven siempre a «Como vengan».
+        //
+        // ACodec = 0 («Sin tocar») deja que el motor copie. «Compatibilidad» sigue pidiendo AAC: es
+        // justo lo que la define. «Solo audio» también: un MP3 se codifica siempre.
+        new() { Name = T.PresetEquilibrado,     Factory = true, Fmt = 0, Codec = 0, Quality = 0, Res = 0, Audio = 0, ACodec = 0, Mezcla = 0 },
+        new() { Name = T.PresetCompatibilidad,  Factory = true, Fmt = 1, Codec = 1, Quality = 2, Res = 0, Audio = 0, ACodec = 1, Mezcla = 0 },
+        new() { Name = T.PresetArchivar,        Factory = true, Fmt = 0, Codec = 2, Quality = 2, Res = 0, Audio = 0, ACodec = 0, Mezcla = 0 },
+        new() { Name = T.PresetMovil,           Factory = true, Fmt = 1, Codec = 0, Quality = 0, Res = 2, Audio = 0, ACodec = 0, Mezcla = 0 },
+        new() { Name = T.PresetSoloAudio,       Factory = true, Fmt = 3, Codec = 0, Quality = 0, Res = 0, Audio = 0, ACodec = 1, Mezcla = 0 },
     };
 
     /// <summary>

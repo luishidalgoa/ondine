@@ -62,3 +62,7 @@ flowchart LR
   interruptor de hardware); la compresión real se prueba a mano.
 - No hay ficha para los presets (`Preset.cs`); se mencionan aquí porque `Preset` viaja con
   `EncodeOptions`.
+
+## Salida en la carpeta del original (Unreleased)
+
+`Engine.PlanDeSalida` decide: `Reemplazar` (con `EncodeOptions.ReemplazarOriginal`: temporal, `ComprobarComprimidoAsync`, original a la Papelera o definitivo, y solo entonces renombrar), `OtroNombre` (`nombre (compressed).ext`) o `Saltar` (cae sobre OTRO fichero de la tanda). Los presets de fábrica usan audio «Automático» y canales «Como vengan» (`Preset.Mezcla`).

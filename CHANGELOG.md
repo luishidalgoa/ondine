@@ -32,6 +32,27 @@ es un acuerdo de buena voluntad: está verificado.
 
 ## [Unreleased]
 
+### Cambiado
+
+- **Los presets ya no fijan el caudal del audio.** «Ligero para móvil (720p)» dejaba el audio en 128 kb fijos, y
+  «Compatibilidad» y «Solo audio» también fijaban uno. Ahora todos usan «Automático» y los canales «Como vengan»;
+  «Ligero para móvil» además deja el audio «Sin tocar». El MP3 de «Solo audio» sube de 128 a 192 kbps.
+- **Analizar otra carpeta ya no vacía la tabla.** Lo que está en la cola, lo que se comprime y lo ya terminado se
+  queda donde está, y los vídeos nuevos aparecen debajo, agrupados por carpeta con su ruta.
+- **Tras comprimir, el vídeo se queda en la tabla** con un fondo verde translúcido, aunque se borre el original.
+  Con clic derecho: «Quitar los terminados» limpia la lista y «Mostrar en la carpeta» señala el comprimido.
+
+### Añadido
+
+- **Origen y destino pueden ser la misma carpeta.** Con «borrar el original», el comprimido sustituye al vídeo
+  una vez comprobado (se lee, tiene vídeo, dura lo mismo y conserva el audio); si algo falla, el original queda
+  intacto. Sin borrarlo, el comprimido se guarda como «nombre (compressed)».
+
+### Corregido
+
+- **En Linux, «Cancelar» del aviso de comprimir no hacía nada.** Ahora cierra el aviso sin comprimir.
+- **En Windows, la línea de tiempo de la previsualización no se dejaba mover** tras analizar una carpeta.
+
 ## [1.23.2] - 2026-11-06
 
 ### Cambiado

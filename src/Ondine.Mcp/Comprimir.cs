@@ -97,6 +97,7 @@ internal static class Comprimir
                 5 => AudioElegido.Flac,
                 _ => AudioElegido.Copiar,
             },
+            AudioMezcla = p.Mezcla == 1 ? Mezcla.Estereo : Mezcla.SinTocar,
             Lang = string.IsNullOrWhiteSpace(p.Lang) ? "spa" : p.Lang,
         };
         Ondine.OpcionesSalida.PonerFormato(opt, p.Fmt);

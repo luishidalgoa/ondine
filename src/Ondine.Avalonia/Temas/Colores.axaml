@@ -41,6 +41,8 @@
   <SolidColorBrush x:Key="MenuDisabled" Color="#75798C"/>
   <SolidColorBrush x:Key="MenuSeparator" Color="#3A3E4E"/>
   <SolidColorBrush x:Key="EstadoOk" Color="#7BD88F"/>
+  <!-- Fila ya comprimida: el mismo verde que EstadoOk al ~12 %, para que se lea el texto debajo. -->
+  <SolidColorBrush x:Key="EstadoOkFondo" Color="#1F7BD88F"/>
   <SolidColorBrush x:Key="EstadoErr" Color="#F2777A"/>
   <SolidColorBrush x:Key="SurfaceGlass" Color="#DB232532"/>
 

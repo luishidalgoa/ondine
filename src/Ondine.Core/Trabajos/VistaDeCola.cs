@@ -19,7 +19,8 @@ public enum GrupoDeVideo
 /// </summary>
 public readonly record struct EntradaDeVista(
     VideoRow Fila, GrupoDeVideo Grupo, bool PrimeraDeGrupo, int Cuantos,
-    int PuestoEnCola, bool Procesando, int TrabajoId);
+    int PuestoEnCola, bool Procesando, int TrabajoId,
+    string Carpeta = "", bool PrimeraDeCarpeta = false, int CuantosEnCarpeta = 0);
 
 /// <summary>
 /// La tabla de Comprimir como vista de la cola: qué se está comprimiendo, qué espera, en qué orden, y qué
@@ -81,15 +82,35 @@ public static class VistaDeCola
         // Lo que se comprime va primero; lo demás, en el orden de la cola. Orden estable para empates.
         var ordenados = enCola.OrderBy(x => x.Orden).ToList();
 
+        // Los analizados se agrupan por carpeta (en el orden en que apareció cada carpeta), para que dos
+        // carpetas analizadas una tras otra se lean como dos bloques y no como una lista mezclada.
+        var carpetasAnalizadas = analizados.Select(f => CarpetaDe(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        analizados = analizados
+            .Select((f, i) => (f, i))
+            .OrderBy(x => carpetasAnalizadas.FindIndex(c => string.Equals(c, CarpetaDe(x.f), StringComparison.OrdinalIgnoreCase)))
+            .ThenBy(x => x.i)
+            .Select(x => x.f).ToList();
+
         var salida = new List<EntradaDeVista>(filas.Count);
         for (int i = 0; i < ordenados.Count; i++)
         {
             var e = ordenados[i];
+            string c = CarpetaDe(e.Fila);
+            bool nueva = i == 0 || !string.Equals(c, CarpetaDe(ordenados[i - 1].Fila), StringComparison.OrdinalIgnoreCase);
+            int cuantos = ordenados.Count(o => string.Equals(CarpetaDe(o.Fila), c, StringComparison.OrdinalIgnoreCase));
             salida.Add(new EntradaDeVista(e.Fila, GrupoDeVideo.EnCola, i == 0, ordenados.Count,
-                                          e.Puesto, e.Procesando, e.TrabajoId));
+                                          e.Puesto, e.Procesando, e.TrabajoId, c, nueva, cuantos));
         }
         for (int i = 0; i < analizados.Count; i++)
-            salida.Add(new EntradaDeVista(analizados[i], GrupoDeVideo.Analizado, i == 0, analizados.Count, 0, false, 0));
+        {
+            string c = CarpetaDe(analizados[i]);
+            bool nueva = i == 0 || !string.Equals(c, CarpetaDe(analizados[i - 1]), StringComparison.OrdinalIgnoreCase);
+            int cuantos = analizados.Count(o => string.Equals(CarpetaDe(o), c, StringComparison.OrdinalIgnoreCase));
+            salida.Add(new EntradaDeVista(analizados[i], GrupoDeVideo.Analizado, i == 0, analizados.Count, 0, false, 0, c, nueva, cuantos));
+        }
         return salida;
     }
+
+    /// <summary>La carpeta completa donde vive el vídeo (vacía si la ruta no la tiene).</summary>
+    public static string CarpetaDe(VideoRow f) => System.IO.Path.GetDirectoryName(f.Path) ?? "";
 }

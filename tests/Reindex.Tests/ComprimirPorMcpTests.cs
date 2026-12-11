@@ -100,6 +100,9 @@ public static class ComprimirPorMcpTests
                                              + "con su propia pantalla de vista previa",
             [nameof(EncodeOptions.BitrateVideoKbps)] = "lo calcula el tamaño objetivo; a mano no lo ofrece "
                                                      + "ni la ventana",
+            [nameof(EncodeOptions.ReemplazarOriginal)] = "lo pone la ventana desde «borrar el original»; el MCP no lo ofrece, y con "
+                                                       + "la salida en la carpeta del original guarda con otro nombre",
+            [nameof(EncodeOptions.ReemplazoDefinitivo)] = "lo pone la preferencia de borrado definitivo; el MCP no la ofrece",
             [nameof(EncodeOptions.Desde)] = "es de Recortes, no de Comprimir",
             [nameof(EncodeOptions.Duracion)] = "es de Recortes, no de Comprimir",
             [nameof(EncodeOptions.NombreSalida)] = "es de Recortes, no de Comprimir",

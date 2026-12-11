@@ -264,6 +264,8 @@ public sealed class ColaDeTrabajos
         AudioBitrate = o.AudioBitrate,
         Force = o.Force,
         DryRun = o.DryRun,
+        ReemplazarOriginal = o.ReemplazarOriginal,
+        ReemplazoDefinitivo = o.ReemplazoDefinitivo,
         NameRule = o.NameRule,
         Desde = o.Desde,
         Duracion = o.Duracion,

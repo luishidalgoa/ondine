@@ -242,6 +242,7 @@ public partial class VentanaPrincipal : Window
         lst.AddHandler(PointerPressedEvent, Lst_RightButtonDown, RoutingStrategies.Tunnel);
         ctxTable.Opened += (_, _) => UpdateContextMenu();
         miCtxRemove.Click += (_, _) => RemoveSelectedRows();
+        miCtxQuitarTerminados.Click += (_, _) => QuitarTerminados();
         miCtxRecycle.Click += (_, _) => DeleteSelected();
         miCtxOpenFolder.Click += (_, _) => OpenContainingFolder();
         miCtxCopyPath.Click += async (_, _) => await CopySelectedPaths();
@@ -516,6 +517,8 @@ public partial class VentanaPrincipal : Window
         };
         bool proceed = false;
         okb.Click += (_, _) => { proceed = true; win.Close(true); };
+        // En Avalonia IsCancel solo dispara el Click del botón; sin manejador no cerraba la ventana.
+        cancel.Click += (_, _) => win.Close(false);
         await win.ShowDialog(this);
         return (proceed, chkDel.IsChecked == true, chkRemember.IsChecked == true);
     }
@@ -685,7 +688,13 @@ public partial class VentanaPrincipal : Window
         btnScan.Content = Textos.Instancia.MainDetenerAnalisis;
         try
         {
-            _rows.Clear(); pnlALang.Children.Clear(); pnlSLang.Children.Clear();
+            // Analizar otra carpeta NO vacía la tabla: lo que está en la cola, lo que se comprime y lo ya
+            // terminado se queda donde está. Solo se renuevan los analizados de esta misma ruta.
+            var raizAnalisis = Directory.Exists(src) ? Path.GetFullPath(src) : Path.GetDirectoryName(Path.GetFullPath(src)) ?? "";
+            foreach (var r in _rows.Where(r => !r.Terminada && r.Grupo != GrupoDeVideo.EnCola
+                                             && !_enCompresion.Contains(r.Path)
+                                             && Path.GetFullPath(r.Path).StartsWith(raizAnalisis, StringComparison.OrdinalIgnoreCase)).ToList())
+                _rows.Remove(r);
             lblLangHint.Text = Textos.Instancia.MainDetectando;
 
             var outDir = EffectiveOutput();
@@ -720,13 +729,19 @@ public partial class VentanaPrincipal : Window
             }, corte);
 
             if (corte.IsCancellationRequested) return;
+            // Sin duplicar lo que ya está en la tabla (cola, en curso o terminado).
+            var yaEstan = _rows.Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            nuevas = nuevas.Where(r => !yaEstan.Contains(r.Path)).ToList();
             foreach (var r in nuevas) _rows.Add(r);
+            PintarCola();
 
-            lblProg.Text = string.Format(Textos.Instancia.MainVideosEncontrados, _rows.Count);
-            if (_rows.Count == 0) { lblLangHint.Text = Textos.Instancia.MainNadaQueAnalizar; return; }
-            lst.SelectAll();   // por defecto se procesan todos; el usuario acota con la selección
+            lblProg.Text = string.Format(Textos.Instancia.MainVideosEncontrados, nuevas.Count);
+            if (_rows.Count == 0 || nuevas.Count == 0) { lblLangHint.Text = Textos.Instancia.MainNadaQueAnalizar; return; }
+            // Por defecto se procesan los recién analizados; el usuario acota con la selección.
+            lst.SelectedItems.Clear();
+            foreach (var r in nuevas) lst.SelectedItems.Add(r);
 
-            int enNube = await ProbeRowsAsync(_rows.ToList(), corte);
+            int enNube = await ProbeRowsAsync(nuevas, corte);
             // Lo de la nube manda sobre el aviso de subtítulos: explica por qué hay
             // filas sin códec ni duración, que si no se leen como un fallo de la app.
             lblLangHint.Text = enNube > 0
@@ -792,17 +807,18 @@ public partial class VentanaPrincipal : Window
         // Preselección inteligente: se marcan solo los que conviene comprimir. Los que ya
         // están en un códec eficiente se dejan fuera, que era justo lo que prometía el
         // texto de la lista vacía y no cumplía nadie.
-        int utiles = _rows.Count(r => !r.YaComprimido);
-        if (utiles > 0 && utiles < _rows.Count)
+        // Solo cuentan las filas que se acaban de sondear: la cola y lo terminado no se tocan.
+        int utiles = rows.Count(r => !r.YaComprimido);
+        if (utiles > 0 && utiles < rows.Count)
         {
             lst.SelectedItems.Clear();
-            foreach (var r in _rows.Where(r => !r.YaComprimido)) lst.SelectedItems.Add(r);
+            foreach (var r in rows.Where(r => !r.YaComprimido)) lst.SelectedItems.Add(r);
             lblProg.Text = string.Format(Textos.Instancia.MainResumenPreseleccion,
-                                         _rows.Count, utiles, _rows.Count - utiles);
+                                         rows.Count, utiles, rows.Count - utiles);
         }
-        else lblProg.Text = utiles == 0 && _rows.Count > 0
-            ? string.Format(Textos.Instancia.MainResumenTodosComprimidos, _rows.Count)
-            : string.Format(Textos.Instancia.MainResumenEnLista, _rows.Count);
+        else lblProg.Text = utiles == 0 && rows.Count > 0
+            ? string.Format(Textos.Instancia.MainResumenTodosComprimidos, rows.Count)
+            : string.Format(Textos.Instancia.MainResumenEnLista, rows.Count);
 
         return enNube;
     }
@@ -1078,6 +1094,16 @@ public partial class VentanaPrincipal : Window
         if (!item.IsSelected) { lst.SelectedItems.Clear(); item.IsSelected = true; }
     }
 
+    /// <summary>Quita de la lista los vídeos ya comprimidos (las filas verdes). No toca ficheros.</summary>
+    private void QuitarTerminados()
+    {
+        var hechos = _rows.Where(r => r.Terminada && !_enCompresion.Contains(r.Path)).ToList();
+        if (hechos.Count == 0) { lblProg.Text = Textos.Instancia.MainNadaTerminado; return; }
+        foreach (var r in hechos) _rows.Remove(r);
+        PintarCola();
+        lblProg.Text = string.Format(Textos.Instancia.MainQuitadosTerminados, hechos.Count);
+    }
+
     /// <summary>
     /// Quita las filas de la lista. NO toca los archivos: solo deja de tenerlos en cuenta.
     /// Para borrar de verdad está «Enviar el archivo a la Papelera», que además pregunta.
@@ -1161,8 +1187,10 @@ public partial class VentanaPrincipal : Window
             // Señalar el fichero, no solo abrir su carpeta: eso lo sabe hacer cada gestor
             // a su manera y el ayudante conoce las seis de Linux. Aquí había un
             // explorer.exe que fuera de Windows no hacía nada.
-            if (!EnElGestorDeArchivos.Ensenar(r.Path))
-                lblProg.Text = string.Format(Textos.Instancia.MainNoSePudoAbrirCarpeta, r.Path);
+            // Ya comprimido: se señala el comprimido (puede estar en otra carpeta y el original, borrado).
+            var objetivo = r.DestinoPath is { Length: > 0 } d && File.Exists(d) ? d : r.Path;
+            if (!EnElGestorDeArchivos.Ensenar(objetivo))
+                lblProg.Text = string.Format(Textos.Instancia.MainNoSePudoAbrirCarpeta, objetivo);
         }
         catch (Exception ex) { lblProg.Text = string.Format(Textos.Instancia.MainNoSePudoAbrirCarpeta, ex.Message); }
     }
@@ -1670,6 +1698,7 @@ public partial class VentanaPrincipal : Window
                     if (actual != i) _rows.Move(actual, i);
                 }
 
+            bool variasCarpetas = vista.Select(v => v.Carpeta).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
             foreach (var e in vista)
             {
                 var f = e.Fila;
@@ -1683,6 +1712,11 @@ public partial class VentanaPrincipal : Window
                 if (f.GrupoCuantos != e.Cuantos) f.GrupoCuantos = e.Cuantos;
                 if (f.PuestoEnCola != e.PuestoEnCola) f.PuestoEnCola = e.PuestoEnCola;
                 if (f.TituloGrupo != titulo) f.TituloGrupo = titulo;
+                // La banda de carpeta solo sale con más de una carpeta en la tabla: con una sola no dice nada.
+                bool bandaC = variasCarpetas && e.PrimeraDeCarpeta;
+                var tituloC = bandaC ? string.Format(Textos.Instancia.MainGrupoCarpeta, e.Carpeta, e.CuantosEnCarpeta) : "";
+                if (f.BandaDeCarpeta != bandaC) f.BandaDeCarpeta = bandaC;
+                if (f.TituloCarpeta != tituloC) f.TituloCarpeta = tituloC;
                 if (f.Procesando != e.Procesando) f.Procesando = e.Procesando;
                 if (f.TrabajoId != e.TrabajoId) f.TrabajoId = e.TrabajoId;
             }
@@ -1781,6 +1815,10 @@ public partial class VentanaPrincipal : Window
         // recuperan de la tabla, que es donde el informador pinta el progreso.
         var selRows = filas ?? sel.Select(ruta => _rows.FirstOrDefault(r => r.Path == ruta))
                                   .Where(r => r is not null).Select(r => r!).ToList();
+
+        // «Borrar el original» con la salida en su misma carpeta equivale a sobrescribirlo, con red.
+        opt.ReemplazarOriginal = deleteOriginals;
+        opt.ReemplazoDefinitivo = _settings.BorrarDefinitivamente;
 
         _cts = new CancellationTokenSource();
         _running = true;
@@ -1897,6 +1935,7 @@ public partial class VentanaPrincipal : Window
         cboFmt.SelectedIndex = p.Fmt; cboCodec.SelectedIndex = p.Codec;
         cboQ.SelectedIndex = p.Quality; cboRes.SelectedIndex = p.Res; cboAud.SelectedIndex = p.Audio;
         cboACodec.SelectedIndex = p.ACodec;
+        cboMezcla.SelectedIndex = p.Mezcla;
         cboLang.Text = p.Lang;
         // «Subcarpetas» NO se toca aquí: es un ajuste de exploración del disco que manda
         // el usuario desde Preferencias, no parte de la receta de codificación. Antes el
@@ -1920,6 +1959,7 @@ public partial class VentanaPrincipal : Window
             Res = cboRes.SelectedIndex,
             Audio = cboAud.SelectedIndex,
             ACodec = cboACodec.SelectedIndex,
+            Mezcla = cboMezcla.SelectedIndex,
             Lang = cboLang.Text,
         });
         PresetStore.SaveUser(user);
@@ -2559,6 +2599,7 @@ public partial class VentanaPrincipal : Window
                     // El motivo del fallo viaja a la fila para que la celda lo cuente al pasar
                     // el ratón: «Error» a secas no deja arreglar nada.
                     row.Detalle = r.Detalle;
+                    if (r.Ok) { row.Terminada = true; row.DestinoPath = r.OutputPath; }
                 }
                 if (_current != null && string.Equals(_current.Path, r.SourcePath, StringComparison.OrdinalIgnoreCase))
                     _current = null;
@@ -2574,8 +2615,7 @@ public partial class VentanaPrincipal : Window
                 {
                     if (ok)
                     {
-                        var row = _w._rows.FirstOrDefault(x => string.Equals(x.Path, r.SourcePath, StringComparison.OrdinalIgnoreCase));
-                        if (row != null) _w._rows.Remove(row);
+                        // La fila se queda (en verde, ya marcada como terminada): quitarla perdía qué se había hecho.
                         _w.AppendLog(string.Format(_definitivo
                             ? Textos.Instancia.MainLogOriginalBorrado
                             : Textos.Instancia.MainLogOriginalAPapelera, r.Name));
