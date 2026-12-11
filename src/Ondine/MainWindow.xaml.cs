@@ -169,6 +169,7 @@ public partial class MainWindow : Window
         lst.PreviewMouseRightButtonDown += Lst_RightButtonDown;
         ctxTable.Opened += (_, _) => UpdateContextMenu();
         miCtxRemove.Click += (_, _) => RemoveSelectedRows();
+        miCtxQuitarTerminados.Click += (_, _) => QuitarTerminados();
         miCtxRecycle.Click += (_, _) => DeleteSelected();
         miCtxOpenFolder.Click += (_, _) => OpenContainingFolder();
         miCtxCopyPath.Click += (_, _) => CopySelectedPaths();
@@ -546,7 +547,13 @@ public partial class MainWindow : Window
         btnScan.Content = Textos.Instancia.MainDetenerAnalisis;
         try
         {
-            _rows.Clear(); pnlALang.Children.Clear(); pnlSLang.Children.Clear();
+            // Analizar otra carpeta NO vacía la tabla: lo que está en la cola, lo que se comprime y lo ya
+            // terminado se queda donde está. Solo se renuevan los analizados de esta misma ruta.
+            var raizAnalisis = Directory.Exists(src) ? Path.GetFullPath(src) : Path.GetDirectoryName(Path.GetFullPath(src)) ?? "";
+            foreach (var r in _rows.Where(r => !r.Terminada && r.Grupo != GrupoDeVideo.EnCola
+                                             && !_enCompresion.Contains(r.Path)
+                                             && Path.GetFullPath(r.Path).StartsWith(raizAnalisis, StringComparison.OrdinalIgnoreCase)).ToList())
+                _rows.Remove(r);
             lblLangHint.Text = Textos.Instancia.MainDetectando;
 
             var outDir = EffectiveOutput();
@@ -581,13 +588,19 @@ public partial class MainWindow : Window
             }, corte);
 
             if (corte.IsCancellationRequested) return;
+            // Sin duplicar lo que ya está en la tabla (cola, en curso o terminado).
+            var yaEstan = _rows.Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            nuevas = nuevas.Where(r => !yaEstan.Contains(r.Path)).ToList();
             foreach (var r in nuevas) _rows.Add(r);
+            PintarCola();
 
-            lblProg.Text = string.Format(Textos.Instancia.MainVideosEncontrados, _rows.Count);
-            if (_rows.Count == 0) { lblLangHint.Text = Textos.Instancia.MainNadaQueAnalizar; return; }
-            lst.SelectAll();   // por defecto se procesan todos; el usuario acota con la selección
+            lblProg.Text = string.Format(Textos.Instancia.MainVideosEncontrados, nuevas.Count);
+            if (_rows.Count == 0 || nuevas.Count == 0) { lblLangHint.Text = Textos.Instancia.MainNadaQueAnalizar; return; }
+            // Por defecto se procesan los recién analizados; el usuario acota con la selección.
+            lst.SelectedItems.Clear();
+            foreach (var r in nuevas) lst.SelectedItems.Add(r);
 
-            int enNube = await ProbeRowsAsync(_rows.ToList(), corte);
+            int enNube = await ProbeRowsAsync(nuevas, corte);
             // Lo de la nube manda sobre el aviso de subtítulos: explica por qué hay
             // filas sin códec ni duración, que si no se leen como un fallo de la app.
             lblLangHint.Text = enNube > 0
@@ -667,17 +680,22 @@ public partial class MainWindow : Window
         // Preselección inteligente: se marcan solo los que conviene comprimir. Los que ya
         // están en un códec eficiente se dejan fuera, que era justo lo que prometía el
         // texto de la lista vacía y no cumplía nadie.
-        int utiles = _rows.Count(r => !r.YaComprimido);
-        if (utiles > 0 && utiles < _rows.Count)
+        // Solo cuentan las filas que se acaban de sondear: la cola y lo terminado no se tocan.
+        int utiles = rows.Count(r => !r.YaComprimido);
+        if (utiles > 0 && utiles < rows.Count)
         {
             lst.UnselectAll();
-            foreach (var r in _rows.Where(r => !r.YaComprimido)) lst.SelectedItems.Add(r);
+            foreach (var r in rows.Where(r => !r.YaComprimido)) lst.SelectedItems.Add(r);
             lblProg.Text = string.Format(Textos.Instancia.MainResumenPreseleccion,
-                                         _rows.Count, utiles, _rows.Count - utiles);
+                                         rows.Count, utiles, rows.Count - utiles);
         }
-        else lblProg.Text = utiles == 0 && _rows.Count > 0
-            ? string.Format(Textos.Instancia.MainResumenTodosComprimidos, _rows.Count)
-            : string.Format(Textos.Instancia.MainResumenEnLista, _rows.Count);
+        else lblProg.Text = utiles == 0 && rows.Count > 0
+            ? string.Format(Textos.Instancia.MainResumenTodosComprimidos, rows.Count)
+            : string.Format(Textos.Instancia.MainResumenEnLista, rows.Count);
+
+        // El slider de previsualización se dimensiona con la duración, que hasta ahora no se conocía: la
+        // selección se hizo ANTES de sondear y su Maximum se quedaba en 0 (no dejaba mover la línea de tiempo).
+        await UpdateForSelectionAsync();
 
         return enNube;
     }
@@ -720,6 +738,7 @@ public partial class MainWindow : Window
         if (lst.SelectedItem is not VideoRow r) return;
         UpdateEstimate();
         sldPreview.Maximum = Math.Max(0, r.DurationSec - 10);
+        sldPreview.IsEnabled = sldPreview.Maximum > 0;
         if (sldPreview.Value > sldPreview.Maximum) sldPreview.Value = 0;
         lblPreviewAt.Text = string.Format(Textos.Instancia.MainPrevisualizarDesde, FmtTime((int)sldPreview.Value));
         lblPrevName.Text = r.Name;
@@ -958,12 +977,24 @@ public partial class MainWindow : Window
             : Textos.Instancia.MainCtxPapelera;
     }
 
+    /// <summary>Quita de la lista los vídeos ya comprimidos (las filas verdes). No toca ficheros.</summary>
+    private void QuitarTerminados()
+    {
+        var hechos = _rows.Where(r => r.Terminada && !_enCompresion.Contains(r.Path)).ToList();
+        if (hechos.Count == 0) { lblProg.Text = Textos.Instancia.MainNadaTerminado; return; }
+        foreach (var r in hechos) _rows.Remove(r);
+        PintarCola();
+        lblProg.Text = string.Format(Textos.Instancia.MainQuitadosTerminados, hechos.Count);
+    }
+
     private void OpenContainingFolder()
     {
         if (SelectedRows().FirstOrDefault() is not { } r) return;
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{r.Path}\"") { UseShellExecute = true });
+            // Ya comprimido: se señala el comprimido (puede estar en otra carpeta y el original, borrado).
+            var objetivo = r.DestinoPath is { Length: > 0 } d && File.Exists(d) ? d : r.Path;
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{objetivo}\"") { UseShellExecute = true });
         }
         catch (Exception ex) { lblProg.Text = string.Format(Textos.Instancia.MainNoSePudoAbrirCarpeta, ex.Message); }
     }
@@ -1464,6 +1495,7 @@ public partial class MainWindow : Window
                     if (actual != i) _rows.Move(actual, i);
                 }
 
+            bool variasCarpetas = vista.Select(v => v.Carpeta).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
             foreach (var e in vista)
             {
                 var f = e.Fila;
@@ -1477,6 +1509,11 @@ public partial class MainWindow : Window
                 if (f.GrupoCuantos != e.Cuantos) f.GrupoCuantos = e.Cuantos;
                 if (f.PuestoEnCola != e.PuestoEnCola) f.PuestoEnCola = e.PuestoEnCola;
                 if (f.TituloGrupo != titulo) f.TituloGrupo = titulo;
+                // La banda de carpeta solo sale con más de una carpeta en la tabla: con una sola no dice nada.
+                bool bandaC = variasCarpetas && e.PrimeraDeCarpeta;
+                var tituloC = bandaC ? string.Format(Textos.Instancia.MainGrupoCarpeta, e.Carpeta, e.CuantosEnCarpeta) : "";
+                if (f.BandaDeCarpeta != bandaC) f.BandaDeCarpeta = bandaC;
+                if (f.TituloCarpeta != tituloC) f.TituloCarpeta = tituloC;
                 if (f.Procesando != e.Procesando) f.Procesando = e.Procesando;
                 if (f.TrabajoId != e.TrabajoId) f.TrabajoId = e.TrabajoId;
             }
@@ -1575,6 +1612,10 @@ public partial class MainWindow : Window
         // recuperan de la tabla, que es donde el informador pinta el progreso.
         var selRows = filas ?? sel.Select(ruta => _rows.FirstOrDefault(r => r.Path == ruta))
                                   .Where(r => r is not null).Select(r => r!).ToList();
+
+        // «Borrar el original» con la salida en su misma carpeta equivale a sobrescribirlo, con red.
+        opt.ReemplazarOriginal = deleteOriginals;
+        opt.ReemplazoDefinitivo = _settings.BorrarDefinitivamente;
 
         _cts = new CancellationTokenSource();
         _running = true;
@@ -1691,6 +1732,7 @@ public partial class MainWindow : Window
         cboFmt.SelectedIndex = p.Fmt; cboCodec.SelectedIndex = p.Codec;
         cboQ.SelectedIndex = p.Quality; cboRes.SelectedIndex = p.Res; cboAud.SelectedIndex = p.Audio;
         cboACodec.SelectedIndex = p.ACodec;
+        cboMezcla.SelectedIndex = p.Mezcla;
         cboLang.Text = p.Lang;
         // «Subcarpetas» NO se toca aquí: es un ajuste de exploración del disco que manda
         // el usuario desde Preferencias, no parte de la receta de codificación. Antes el
@@ -1710,6 +1752,7 @@ public partial class MainWindow : Window
             Name = name, Fmt = cboFmt.SelectedIndex, Codec = cboCodec.SelectedIndex,
             Quality = cboQ.SelectedIndex, Res = cboRes.SelectedIndex, Audio = cboAud.SelectedIndex,
             ACodec = cboACodec.SelectedIndex,
+            Mezcla = cboMezcla.SelectedIndex,
             Lang = cboLang.Text,
         });
         PresetStore.SaveUser(user);
@@ -2232,7 +2275,11 @@ public partial class MainWindow : Window
             _w.Dispatcher.BeginInvoke(() =>
             {
                 if (RowOf(r.SourcePath) is { } row)
+                {
                     row.Estado = r.Ok ? $"{r.Status} · {Human(r.OutBytes!.Value)}" : Textos.Instancia.Error;
+                    row.Detalle = r.Detalle;
+                    if (r.Ok) { row.Terminada = true; row.DestinoPath = r.OutputPath; }
+                }
                 if (_current != null && string.Equals(_current.Path, r.SourcePath, StringComparison.OrdinalIgnoreCase))
                     _current = null;
             });
@@ -2247,8 +2294,7 @@ public partial class MainWindow : Window
                 {
                     if (ok)
                     {
-                        var row = _w._rows.FirstOrDefault(x => string.Equals(x.Path, r.SourcePath, StringComparison.OrdinalIgnoreCase));
-                        if (row != null) _w._rows.Remove(row);
+                        // La fila se queda (en verde, ya marcada como terminada): quitarla perdía qué se había hecho.
                         _w.AppendLog(string.Format(_definitivo
                             ? Textos.Instancia.MainLogOriginalBorrado
                             : Textos.Instancia.MainLogOriginalAPapelera, r.Name));

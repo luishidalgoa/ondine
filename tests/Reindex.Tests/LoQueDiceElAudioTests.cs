@@ -62,6 +62,14 @@ public static class LoQueDiceElAudioTests
 
         Program.Assert(PresetStore.Factory().Any(p => p.Audio == 0 && p.ACodec == 0),
             "y los que no tocan el audio siguen sin tocarlo: si todos pidieran códec, esto no diría nada");
+
+        // El caudal en «Automático» y los canales «Como vengan» en TODOS: un 128 fijo en «Ligero para móvil»
+        // bajaba un E-AC-3 de 224 kbps sin que nadie lo pidiera. Si se quiere un caudal, se elige a mano.
+        foreach (var p in PresetStore.Factory())
+        {
+            Program.Assert(p.Audio == 0, $"«{p.Name}»: el caudal de audio es «Automático» (0), no uno fijo ({p.Audio})");
+            Program.Assert(p.Mezcla == 0, $"«{p.Name}»: los canales son «Como vengan» (0), no ({p.Mezcla})");
+        }
     }
 
     /// <summary>
@@ -111,6 +119,10 @@ public static class LoQueDiceElAudioTests
                 $"{nombre} aplica el códec de audio del preset");
             Program.Assert(sinComentarios.Contains("ACodec = cboACodec.SelectedIndex"),
                 $"{nombre} lo guarda al crear un preset");
+            Program.Assert(sinComentarios.Contains("cboMezcla.SelectedIndex = p.Mezcla"),
+                $"{nombre} aplica los canales del preset (cambiar de preset no arrastra «Bajar a estéreo»)");
+            Program.Assert(sinComentarios.Contains("Mezcla = cboMezcla.SelectedIndex"),
+                $"{nombre} guarda los canales al crear un preset");
         }
     }
 

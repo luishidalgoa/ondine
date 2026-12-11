@@ -101,9 +101,27 @@ public sealed class VideoRow : INotifyPropertyChanged
 
     private bool _procesando;
     private int _trabajoId;
+    private bool _terminada;
+    private string? _destinoPath;
+
+    /// <summary>
+    /// Ya se comprimió con éxito. La fila se queda en la tabla (con fondo verde) para que se vea qué salió,
+    /// aunque el original se haya borrado; se limpia con «Quitar terminados» del menú contextual.
+    /// </summary>
+    public bool Terminada { get => _terminada; set { _terminada = value; N(); } }
+
+    /// <summary>Dónde quedó el comprimido (null si aún no hay). «Mostrar en la carpeta» apunta a este fichero.</summary>
+    public string? DestinoPath { get => _destinoPath; set { _destinoPath = value; N(); } }
 
     public Ondine.Trabajos.GrupoDeVideo Grupo { get => _grupo; set { _grupo = value; N(); N(nameof(EstadoMostrado)); N(nameof(PuedeMoverse)); N(nameof(BandaDeCola)); N(nameof(BandaDeAnalizados)); } }
     public bool PrimeraDeGrupo { get => _primeraDeGrupo; set { _primeraDeGrupo = value; N(); N(nameof(BandaDeCola)); N(nameof(BandaDeAnalizados)); } }
+
+    private bool _bandaDeCarpeta;
+    private string _tituloCarpeta = "";
+    /// <summary>Esta fila abre un bloque de carpeta. Solo se pone cuando la tabla tiene más de una carpeta.</summary>
+    public bool BandaDeCarpeta { get => _bandaDeCarpeta; set { _bandaDeCarpeta = value; N(); } }
+    /// <summary>«carpeta · n vídeos»: lo que dice la banda de carpeta.</summary>
+    public string TituloCarpeta { get => _tituloCarpeta; set { _tituloCarpeta = value; N(); } }
     public int GrupoCuantos { get => _grupoCuantos; set { _grupoCuantos = value; N(); } }
     public int PuestoEnCola { get => _puestoEnCola; set { _puestoEnCola = value; N(); } }
     public string TituloGrupo { get => _tituloGrupo; set { _tituloGrupo = value; N(); } }

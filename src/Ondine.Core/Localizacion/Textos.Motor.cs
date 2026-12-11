@@ -164,6 +164,34 @@ public sealed partial class Textos
     public string MotorSaltoSalidaEsOriginal => Idioma.Elegir(
         "[{0}/{1}] {2} → the output would replace the original, skipping",
         "[{0}/{1}] {2} → la salida sería el propio original, salto");
+    // {0} = número · {1} = total · {2} = nombre del original · {3} = nombre con el que se guarda.
+    public string MotorSalidaConOtroNombre => Idioma.Elegir(
+        "[{0}/{1}] {2} → same folder as the original, saving as {3}",
+        "[{0}/{1}] {2} → misma carpeta que el original, se guarda como {3}");
+
+    // Reemplazar el original por su comprimido (mismo fichero). {0} = el motivo, ya traducido.
+    public string MotorReemplazoNoPasa => Idioma.Elegir(
+        "the compressed file did not pass the check ({0}); the original is untouched",
+        "el comprimido no pasó la comprobación ({0}); el original queda intacto");
+    public string MotorReemplazoMotivoIlegible => Idioma.Elegir("it cannot be read", "no se puede leer");
+    public string MotorReemplazoMotivoSinVideo => Idioma.Elegir("it has no video", "no tiene vídeo");
+    public string MotorReemplazoMotivoDuracion => Idioma.Elegir("the duration differs", "la duración no coincide");
+    public string MotorReemplazoMotivoAudio => Idioma.Elegir("the audio tracks differ", "las pistas de audio no coinciden");
+    public string MotorReemplazoSinRetirar => Idioma.Elegir(
+        "the original could not be removed, so it stays and the compressed file is discarded",
+        "no se pudo retirar el original: se queda y el comprimido se descarta");
+    // {0} = ruta del temporal · {1} = el error.
+    public string MotorReemplazoSinMover => Idioma.Elegir(
+        "the original is already in the Recycle Bin but the compressed file could not be put in its place ({1}). It is still here: {0}",
+        "el original ya está en la Papelera pero no se pudo poner el comprimido en su sitio ({1}). Sigue aquí: {0}");
+    // {0} = nombre del fichero.
+    public string MotorReemplazadoPapelera => Idioma.Elegir(
+        "    replaced in place; the original went to the Recycle Bin: {0}",
+        "    reemplazado en su sitio; el original fue a la Papelera: {0}");
+    public string MotorReemplazadoDefinitivo => Idioma.Elegir(
+        "    replaced in place; the original was deleted for good: {0}",
+        "    reemplazado en su sitio; el original se borró de forma definitiva: {0}");
+
     public string MotorMotivoDescargando => Idioma.Elegir("Downloading", "Descargando");
     public string MotorMotivoIlegible => Idioma.Elegir("Cannot be read", "No se puede leer");
     public string MotorMotivoSinVideo => Idioma.Elegir("No video", "Sin vídeo");

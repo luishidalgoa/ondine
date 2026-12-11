@@ -82,6 +82,23 @@ public sealed class EncodeOptions
 
     public bool Force { get; set; }
     public bool DryRun { get; set; }
+
+    /// <summary>
+    /// El comprimido sustituye al original cuando la salida cae en el MISMO fichero (misma carpeta,
+    /// mismo nombre, mismo contenedor). La pone la interfaz a partir de «borrar el original tras
+    /// comprimir», sin casilla propia: pedir borrar el original y comprimir sobre él es lo mismo.
+    ///
+    /// <para>
+    /// Nunca se escribe sobre el original: el comprimido se hace a un temporal al lado, se comprueba
+    /// (se lee, tiene vídeo, la duración y las pistas de audio cuadran) y SOLO ENTONCES se retira el
+    /// original y se renombra el temporal. Si algo falla, el original queda como estaba.
+    /// </para>
+    /// <para>No se aplica a Recortes (tramo, nombre propio) ni a «solo audio».</para>
+    /// </summary>
+    public bool ReemplazarOriginal { get; set; }
+
+    /// <summary>Con <see cref="ReemplazarOriginal"/>: retirar el original de forma definitiva en vez de a la Papelera.</summary>
+    public bool ReemplazoDefinitivo { get; set; }
     public RenameRule? NameRule { get; set; }   // renombrado del archivo de salida (estilo PowerRename)
 
     // ── Recortes ──

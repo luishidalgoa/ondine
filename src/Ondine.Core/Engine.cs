@@ -94,6 +94,12 @@ public sealed class FileResult
     /// </para>
     /// </summary>
     public string? Detalle { get; set; }
+
+    /// <summary>
+    /// El comprimido ocupa el sitio del original: el motor ya retiró el original (Papelera o definitivo)
+    /// y la interfaz no tiene que volver a hacerlo. <see cref="SourcePath"/> y <see cref="OutputPath"/> coinciden.
+    /// </summary>
+    public bool Reemplazado { get; set; }
     public bool Ok => OutBytes is > 0;
 }
 
@@ -862,16 +868,27 @@ public sealed class Engine
             }
             string outPath = UniqueOutput(Path.Combine(outDir, outName), usedOutputs);
 
-            // Nunca se sustituye un fichero de la tanda por el comprimido. Con «sobrescribir», una salida
-            // que cae sobre el propio original lo borraba sin pasar por la Papelera, y lo perdía.
-            if (SalidaEsDelLote(outPath, delLote))
+            // Un fichero de la tanda nunca se SOBRESCRIBE: con «sobrescribir», una salida que caía sobre el
+            // propio original lo borraba sin pasar por la Papelera, y lo perdía. Cuando la salida cae sobre
+            // el original de este mismo fichero hay dos salidas seguras: reemplazarlo con red (temporal,
+            // comprobación y solo entonces retirar el original) o guardar el comprimido con otro nombre.
+            bool reemplazar = opt.ReemplazarOriginal && !opt.AudioOnly && !opt.DryRun
+                              && opt.Desde is null && opt.Duracion is null && opt.NombreSalida is null;
+            var planSalida = PlanDeSalida(outPath, f, delLote, reemplazar);
+            if (planSalida == PlanDeSalidaSobreOriginal.Saltar)
             {
                 rep.Log(string.Format(t.MotorSaltoSalidaEsOriginal, n, total, name));
                 rep.FileSkipped(f, t.MotorMotivoSalidaEsOriginal);
                 continue;
             }
+            if (planSalida == PlanDeSalidaSobreOriginal.OtroNombre)
+            {
+                outPath = NombreLibre(outPath, usedOutputs);
+                rep.Log(string.Format(t.MotorSalidaConOtroNombre, n, total, name, Path.GetFileName(outPath)));
+            }
+            bool modoReemplazo = planSalida == PlanDeSalidaSobreOriginal.Reemplazar;
 
-            if (File.Exists(outPath) && !opt.Force) { rep.Log(string.Format(t.MotorSaltoYaHecho, n, total, name)); rep.FileSkipped(f, t.MotorMotivoYaHecho); continue; }
+            if (!modoReemplazo && File.Exists(outPath) && !opt.Force) { rep.Log(string.Format(t.MotorSaltoYaHecho, n, total, name)); rep.FileSkipped(f, t.MotorMotivoYaHecho); continue; }
             if (StillDownloading(f)) { rep.Log(string.Format(t.MotorSaltoDescargando, n, total, name)); rep.FileSkipped(f, t.MotorMotivoDescargando); continue; }
 
             var pr = await ProbeFullAsync(f);
@@ -1116,11 +1133,50 @@ public sealed class Engine
 
                 if (code == 0 && File.Exists(tmp))
                 {
-                    try { if (File.Exists(outPath)) File.Delete(outPath); } catch { }
-                    File.Move(tmp, outPath);
-                    long inB = fi.Length, outB = new FileInfo(outPath).Length;
+                    long inB = fi.Length;   // ANTES de tocar nada: con reemplazo el original ya no estará después
+
+                    if (modoReemplazo)
+                    {
+                        // Comprobar el comprimido, retirar el original y solo entonces ponerlo en su sitio.
+                        // El original no se toca hasta que se sabe que lo que lo sustituye está bien.
+                        string? fallo = await ComprobarComprimidoAsync(tmp, durSec, audio.Count, t);
+                        if (fallo is not null)
+                            fallo = string.Format(t.MotorReemplazoNoPasa, fallo);
+                        else
+                        {
+                            reserva.Dispose();   // la Papelera espera esta misma reserva; el motor ya no la necesita
+                            bool retirado = opt.ReemplazoDefinitivo ? BorradoDefinitivo.Mandar(f) : PapeleraDelSistema.Mandar(f);
+                            if (!retirado) fallo = t.MotorReemplazoSinRetirar;
+                        }
+                        if (fallo is not null)
+                        {
+                            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                            rep.Log("    " + fallo.TrimStart());
+                            var rf = new FileResult { Name = name, InBytes = inB, OutBytes = null, Status = t.Error, SourcePath = f, OutputPath = outPath, Detalle = fallo.Trim() };
+                            results.Add(rf); rep.FileDone(rf);
+                            continue;
+                        }
+                        try { File.Move(tmp, outPath); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            // El original ya está en la Papelera: el temporal es la ÚNICA copia. No se borra.
+                            var msg = string.Format(t.MotorReemplazoSinMover, tmp, ex.Message);
+                            rep.Log("    " + msg);
+                            var rm = new FileResult { Name = name, InBytes = inB, OutBytes = null, Status = t.Error, SourcePath = f, OutputPath = outPath, Detalle = msg };
+                            results.Add(rm); rep.FileDone(rm);
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        try { if (File.Exists(outPath)) File.Delete(outPath); } catch { }
+                        File.Move(tmp, outPath);
+                    }
+                    long outB = new FileInfo(outPath).Length;
                     int pct = (int)Math.Round(100 - (outB / (double)Math.Max(inB, 1) * 100));
                     rep.Log(string.Format(t.MotorVideoListo, inB / 1048576, outB / 1048576, pct));
+                    if (modoReemplazo)
+                        rep.Log(string.Format(opt.ReemplazoDefinitivo ? t.MotorReemplazadoDefinitivo : t.MotorReemplazadoPapelera, name));
 
                     // Y si ha salido MAYOR, se dice por su nombre. Un fichero peor y más gordo
                     // escrito en silencio es lo contrario de para lo que existe esta app, y con
@@ -1136,6 +1192,7 @@ public sealed class Engine
                         Status = RotuloDeAhorro(inB, outB),
                         SourcePath = f,
                         OutputPath = outPath,
+                        Reemplazado = modoReemplazo,
                         SubtitleWarning = lostSoFar.Count > 0 ? SubtitleLossMessage(lostSoFar, opt.Container) : null,
                     };
                     results.Add(r); rep.FileDone(r);
@@ -1292,6 +1349,70 @@ public sealed class Engine
     /// </summary>
     internal static bool SalidaEsDelLote(string outPath, IReadOnlySet<string> delLote) =>
         delLote.Contains(Path.GetFullPath(outPath));
+
+    /// <summary>Qué hacer cuando la salida cae sobre un fichero de la tanda.</summary>
+    internal enum PlanDeSalidaSobreOriginal
+    {
+        /// <summary>La salida no cae sobre ningún fichero de la tanda: se escribe donde toca.</summary>
+        Normal,
+        /// <summary>Cae sobre el original de ESTE fichero y se pidió sustituirlo: temporal, comprobación, retirar, renombrar.</summary>
+        Reemplazar,
+        /// <summary>Cae sobre el original de este fichero y no se pidió sustituirlo: se guarda con otro nombre.</summary>
+        OtroNombre,
+        /// <summary>Cae sobre OTRO fichero de la tanda: sustituirlo sería perder otro original.</summary>
+        Saltar,
+    }
+
+    /// <summary>
+    /// La decisión, sin tocar el disco para que se pueda probar. Solo el original de este mismo
+    /// fichero se puede reemplazar; la salida que cae sobre otro de la tanda se salta siempre.
+    /// </summary>
+    internal static PlanDeSalidaSobreOriginal PlanDeSalida(
+        string outPath, string original, IReadOnlySet<string> delLote, bool reemplazar)
+    {
+        if (!SalidaEsDelLote(outPath, delLote)) return PlanDeSalidaSobreOriginal.Normal;
+        bool esElPropio = string.Equals(Path.GetFullPath(outPath), Path.GetFullPath(original), StringComparison.OrdinalIgnoreCase);
+        if (!esElPropio) return PlanDeSalidaSobreOriginal.Saltar;
+        return reemplazar ? PlanDeSalidaSobreOriginal.Reemplazar : PlanDeSalidaSobreOriginal.OtroNombre;
+    }
+
+    /// <summary>
+    /// Un nombre libre junto a <paramref name="path"/>: «nombre (compressed).ext», «(compressed 2)»…
+    /// No existe en disco ni lo usa otra salida de la tanda.
+    /// </summary>
+    internal static string NombreLibre(string path, HashSet<string> used, Func<string, bool>? existe = null)
+    {
+        existe ??= File.Exists;
+        string dir = Path.GetDirectoryName(path) ?? "";
+        string bn = Path.GetFileNameWithoutExtension(path);
+        string ex = Path.GetExtension(path);
+        for (int i = 1; ; i++)
+        {
+            var cand = Path.Combine(dir, i == 1 ? $"{bn} (compressed){ex}" : $"{bn} (compressed {i}){ex}");
+            if (!existe(cand) && used.Add(cand)) return cand;
+        }
+    }
+
+    /// <summary>
+    /// ¿Está bien el comprimido que va a sustituir al original? Devuelve <c>null</c> si sí, o el motivo.
+    /// Se lee, tiene vídeo, no está vacío, dura lo mismo (2 s o 1 % de margen) y conserva las pistas
+    /// de audio que el motor decidió guardar.
+    /// </summary>
+    private static async Task<string?> ComprobarComprimidoAsync(string tmp, double durSec, int audioEsperado, Textos t)
+    {
+        var pr = await ProbeFullAsync(tmp);
+        if (pr is null || new FileInfo(tmp).Length <= 0) return t.MotorReemplazoMotivoIlegible;
+        if (!pr.Streams.Any(s => s.CodecType == "video" && !CoverCodecs.Contains(s.CodecName)))
+            return t.MotorReemplazoMotivoSinVideo;
+        if (durSec > 0
+            && double.TryParse(pr.Format?.Duration, System.Globalization.NumberStyles.Float,
+                               System.Globalization.CultureInfo.InvariantCulture, out var d) && d > 0
+            && Math.Abs(d - durSec) > Math.Max(2, durSec * 0.01))
+            return t.MotorReemplazoMotivoDuracion;
+        if (pr.Streams.Count(s => s.CodecType == "audio") != audioEsperado)
+            return t.MotorReemplazoMotivoAudio;
+        return null;
+    }
 
     /// <summary>
     /// Evita que dos vídeos distintos acaben escribiendo en el mismo archivo dentro de

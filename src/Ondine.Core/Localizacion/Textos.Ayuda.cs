@@ -220,8 +220,8 @@ public sealed partial class Textos
         "4.  Mira el pronóstico de ahorro; si quieres la cifra real, «Medir con una muestra» codifica unos fragmentos cortos.");
 
     public string AyudaComprimirPaso5 => Idioma.Elegir(
-        "5.  Select the videos and press «Compress selection». You will see live progress, with Pause and Stop. It never touches the originals unless you ask it to (and then they go to the Recycle Bin, or are deleted for good if you turn that on in Preferences). When the batch finishes, Ondine sends a system notification.",
-        "5.  Selecciona los vídeos y pulsa «Comprimir selección». Verás el progreso en vivo, con Pausar y Detener. Nunca toca los originales salvo que lo pidas (y entonces van a la Papelera, o se borran de forma definitiva si lo activas en Preferencias). Al terminar la tanda, Ondine avisa con una notificación del sistema.");
+        "5.  Select the videos and press «Compress selection». You will see live progress, with Pause and Stop. It never touches the originals unless you ask it to (and then they go to the Recycle Bin, or are deleted for good if you turn that on in Preferences). If the destination is the same folder as the source, a video whose output would be the original is replaced only once the compressed file has been checked; without deleting the original it is saved as «name (compressed)». Analysing another folder adds its videos below the queue, grouped by folder, and finished videos stay in the table with a green background: right-click, «Clear finished videos» to tidy up, or «Show in folder» to find the result. When the batch finishes, Ondine sends a system notification.",
+        "5.  Selecciona los vídeos y pulsa «Comprimir selección». Verás el progreso en vivo, con Pausar y Detener. Nunca toca los originales salvo que lo pidas (y entonces van a la Papelera, o se borran de forma definitiva si lo activas en Preferencias). Si el destino es la misma carpeta del origen, el vídeo cuya salida sería el propio original se reemplaza solo cuando el comprimido ya se ha comprobado; sin borrar el original se guarda como «nombre (compressed)». Analizar otra carpeta añade sus vídeos debajo de la cola, agrupados por carpeta, y los terminados se quedan en la tabla con fondo verde: clic derecho, «Quitar los terminados» para limpiar, o «Mostrar en la carpeta» para encontrar el resultado. Al terminar la tanda, Ondine avisa con una notificación del sistema.");
 
     // Dos papeleras distintas en la misma frase: la interna de la app y la de
     // Windows. En inglés, «its own bin» y «Windows Recycle Bin», que es el
@@ -266,7 +266,7 @@ public sealed partial class Textos
         "to understand it, or Opus if you want about half the weight for the same quality. Not " +
         "everything fits everywhere —WebM only takes Opus, and MP4 will not hold FLAC in a way " +
         "anything plays— so if your choice does not fit the format, it is changed and the log " +
-        "says so. It is never changed silently. The bitrate dropdown next to it only applies " +
+        "says so. It is never changed silently. The bitrate dropdown next to it (set to Automatic in every built-in preset) only applies " +
         "when the audio is being re-encoded: with “Untouched” there is nothing to set, and it " +
         "is greyed out.",
         "«Sin tocar» copia los bytes del audio tal cual: no se pierde nada ni cuesta tiempo. Es " +

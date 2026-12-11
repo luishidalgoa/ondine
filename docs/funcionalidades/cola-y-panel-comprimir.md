@@ -71,3 +71,9 @@ flowchart TD
   `ColaDeTrabajos`. Dos colas que se pueden desincronizar.
 - **Sin comprobación de interfaz en WPF.** La tabla de Avalonia sí tiene una en `--auto`
   (`CorrerAgrupadoDeComprimir`).
+
+## Cambios de la tabla (Unreleased)
+
+- **Analizar no vacía la tabla**: renueva solo los analizados de la misma ruta; cola, en curso y terminados se quedan.
+- **Agrupación por carpeta**: `VistaDeCola.Colocar` ordena los analizados por carpeta y marca `PrimeraDeCarpeta`; la banda solo sale con más de una carpeta.
+- **Filas terminadas**: `VideoRow.Terminada`/`DestinoPath`, fondo `EstadoOkFondo`; «Quitar los terminados» las limpia. «Mostrar en la carpeta» señala el comprimido.
