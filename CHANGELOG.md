@@ -32,6 +32,12 @@ es un acuerdo de buena voluntad: está verificado.
 
 ## [Unreleased]
 
+### Corregido
+
+- **Analizar con el mismo origen y destino.** Si la carpeta de destino era la misma que la de origen, el
+  análisis salía vacío porque se descartaba todo lo que estuviera en la carpeta de salida. Ahora, en ese
+  caso, se listan sus vídeos con normalidad.
+
 ## [1.23.3] - 2026-12-11
 
 ### Cambiado

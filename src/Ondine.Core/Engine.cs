@@ -1364,6 +1364,23 @@ public sealed class Engine
     }
 
     /// <summary>
+    /// ¿Se lista en el análisis un vídeo que está en <paramref name="dirFichero"/>? Los de la carpeta de
+    /// salida no: son lo ya comprimido (típicamente <c>origen/comprimido</c>) y listarlos los volvería a
+    /// ofrecer. PERO si el destino ES la propia carpeta de origen, excluirla dejaba el análisis vacío:
+    /// no había nada que listar. Entonces no se excluye nada.
+    /// </summary>
+    public static bool SeAnalizaEn(string? dirFichero, string? outDir, string origen)
+    {
+        static string N(string? p) => string.IsNullOrWhiteSpace(p) ? ""
+            : Path.GetFullPath(p).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var salida = N(outDir);
+        if (salida.Length == 0) return true;
+        var raiz = N(origen);
+        if (string.Equals(salida, raiz, StringComparison.OrdinalIgnoreCase)) return true;
+        return !string.Equals(N(dirFichero), salida, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// La decisión, sin tocar el disco para que se pueda probar. Solo el original de este mismo
     /// fichero se puede reemplazar; la salida que cae sobre otro de la tanda se salta siempre.
     /// </summary>

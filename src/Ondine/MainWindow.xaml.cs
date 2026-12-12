@@ -569,7 +569,7 @@ public partial class MainWindow : Window
                 IEnumerable<FileInfo> encontrados = Directory.Exists(src)
                     ? new DirectoryInfo(src).EnumerateFiles("*.*", opt)
                         .Where(fi => Engine.VideoExtensions.Contains(fi.Extension.ToLowerInvariant()))
-                        .Where(fi => !string.Equals(fi.DirectoryName, outDir, StringComparison.OrdinalIgnoreCase))
+                        .Where(fi => Engine.SeAnalizaEn(fi.DirectoryName, outDir, src))
                         .OrderBy(fi => fi.FullName)
                     : new[] { new FileInfo(src) };
 
