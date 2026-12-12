@@ -32,6 +32,8 @@ es un acuerdo de buena voluntad: está verificado.
 
 ## [Unreleased]
 
+## [1.23.4] - 2026-12-12
+
 ### Corregido
 
 - **Analizar con el mismo origen y destino.** Si la carpeta de destino era la misma que la de origen, el
