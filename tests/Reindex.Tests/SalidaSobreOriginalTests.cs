@@ -34,6 +34,25 @@ public static class SalidaSobreOriginalTests
         OtroFicheroDeLaTandaSiempreSeSalta();
         UnaSalidaNuevaEsNormal();
         ElNombreLibreNoPisaNada();
+        AnalizarConDestinoIgualAlOrigenListaTodo();
+    }
+
+    private static void AnalizarConDestinoIgualAlOrigenListaTodo()
+    {
+        var origen = Path.GetFullPath("serie");
+        var sub = Path.Combine(origen, "comprimido");
+        Program.Assert(Engine.SeAnalizaEn(origen, origen, origen),
+            "con destino igual al origen se listan sus vídeos (antes el análisis salía vacío)");
+        Program.Assert(Engine.SeAnalizaEn(origen, origen + Path.DirectorySeparatorChar, origen),
+            "una barra final en el destino no cambia nada");
+        Program.Assert(Engine.SeAnalizaEn(origen, origen.ToUpperInvariant(), origen),
+            "mayúsculas distintas en el destino tampoco");
+        Program.Assert(!Engine.SeAnalizaEn(sub, sub, origen),
+            "con destino origen/comprimido, lo que hay en él (ya comprimido) no se vuelve a listar");
+        Program.Assert(Engine.SeAnalizaEn(origen, sub, origen),
+            "con destino origen/comprimido, los vídeos del origen sí");
+        Program.Assert(Engine.SeAnalizaEn(origen, "", origen),
+            "sin destino no se excluye nada");
     }
 
     private static void ElPropioOriginalSeReemplazaSiSePide()
