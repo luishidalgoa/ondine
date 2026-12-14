@@ -37,10 +37,11 @@ es un acuerdo de buena voluntad: está verificado.
 - **Complemento de YouTube sin motor de JavaScript.** Sin deno, node ni bun, yt-dlp solo recibe miniaturas de
   YouTube y todas las descargas fallaban con «Requested format is not available». Ahora el complemento busca
   el motor también donde lo deja su instalador (`~/.deno/bin`, que Ondine no tenía en el `PATH`), usa node o
-  bun si no hay deno y, si no hay ninguno, baja deno solo, una vez, dentro de su carpeta (con el checksum
+  bun si no hay deno y, si falla una descarga y no hay ninguno, baja deno solo, una vez, dentro de su carpeta (con el checksum
   oficial verificado y sin tocar el sistema). Si no puede, el error dice qué instalar.
-- **Complemento de YouTube: vídeos bloqueados.** Si el titular de un vídeo lo ha bloqueado, es privado o está
-  retirado, el complemento cuenta ese motivo tal cual en vez de acabar en «formato no disponible».
+- **Complemento de YouTube: qué hacer cuando falla.** Un yt-dlp desfasado puede fallar con «formato no
+  disponible» o «vídeo bloqueado» en vídeos que sí se ven. El error enseña ahora el motivo del primer intento,
+  la versión de yt-dlp que tienes y cómo actualizarlo.
 
 
 ## [1.23.4] - 2026-12-12
