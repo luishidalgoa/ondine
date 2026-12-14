@@ -14,8 +14,13 @@ import json
 import os
 import re
 import shutil
+import hashlib
+import platform
 import subprocess
 import sys
+import tempfile
+import urllib.request
+import zipfile
 
 # La salida va en UTF-8 pase lo que pase. La consola de Windows arranca en una
 # pagina de codigos que se come los acentos, y un titulo con la ñ rota no casa
@@ -291,9 +296,26 @@ def buscar_ytdlp():
     return shutil.which("yt-dlp") or shutil.which("yt-dlp.exe")
 
 
-_AVISO_SIN_JS = (" yt-dlp necesita un motor de JavaScript para leer YouTube y no hay ninguno: "
-                 "instala deno (o node) y vuelve a probar. Sin el, YouTube solo ofrece "
-                 "miniaturas y aparece «Requested format is not available».")
+_AVISO_SIN_JS = (" yt-dlp necesita un motor de JavaScript para leer YouTube y no hay ninguno, "
+                 "ni se ha podido instalar solo. Instala deno (https://deno.com) o node y vuelve "
+                 "a probar. Sin el, YouTube solo ofrece miniaturas y aparece "
+                 "«Requested format is not available».")
+
+# Donde Ondine publica deno. Se baja de su release oficial y se comprueba contra el
+# .sha256sum que publica junto al zip.
+_DENO_URL = "https://github.com/denoland/deno/releases/latest/download/"
+_DENO_TOPE = 120 * 1024 * 1024
+
+
+def _carpeta_herramientas():
+    """Dentro de la carpeta del complemento: desinstalarlo es borrarla y se lleva esto."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "herramientas")
+
+
+def _deno_propio():
+    nombre = "deno.exe" if os.name == "nt" else "deno"
+    ruta = os.path.join(_carpeta_herramientas(), nombre)
+    return ruta if os.path.isfile(ruta) else None
 
 
 def motor_js():
@@ -301,16 +323,116 @@ def motor_js():
 
     yt-dlp resuelve el reto de firma de YouTube con JavaScript. Solo activa deno
     por su cuenta; sin ningun motor YouTube devuelve unicamente las miniaturas y
-    todo formato real falla con «Requested format is not available». Si hay node,
-    bun o quickjs pero no deno, se le dice cual usar.
+    todo formato real falla con «Requested format is not available». Se mira, por
+    este orden, deno en el PATH, el que trae el propio complemento, y node, bun o
+    quickjs; a los dos ultimos grupos se les dice a yt-dlp cual usar.
     """
     if shutil.which("deno"):
         return []
+    # Ondine lanza el complemento con un PATH minimo: el deno que instala su script
+    # oficial vive en ~/.deno/bin, que no esta en el, y yt-dlp no lo veia aunque
+    # estuviera instalado. Se busca tambien en los sitios habituales.
+    if propio := _deno_propio() or _deno_en_sitios_habituales():
+        return ["--js-runtimes", f"deno:{propio}"]
     for nombre in ("node", "bun", "quickjs"):
-        ruta = shutil.which(nombre)
+        ruta = shutil.which(nombre) or _en_sitios_habituales(nombre)
         if ruta:
             return ["--js-runtimes", f"{nombre}:{ruta}"]
     return None
+
+
+def _en_sitios_habituales(nombre):
+    exe = nombre + (".exe" if os.name == "nt" else "")
+    casa = os.path.expanduser("~")
+    for carpeta in (os.path.join(casa, "." + nombre, "bin"), os.path.join(casa, ".local", "bin"),
+                    "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"):
+        ruta = os.path.join(carpeta, exe)
+        if os.path.isfile(ruta) and os.access(ruta, os.X_OK):
+            return ruta
+    return None
+
+
+def _deno_en_sitios_habituales():
+    return _en_sitios_habituales("deno")
+
+
+def _zip_de_deno():
+    """Nombre del zip oficial de deno para este sistema, o None si no hay."""
+    maquina = platform.machine().lower()
+    arm = maquina in ("arm64", "aarch64")
+    amd = maquina in ("x86_64", "amd64")
+    sistema = platform.system()
+    if sistema == "Linux" and (arm or amd):
+        return f"deno-{'aarch64' if arm else 'x86_64'}-unknown-linux-gnu.zip"
+    if sistema == "Darwin" and (arm or amd):
+        return f"deno-{'aarch64' if arm else 'x86_64'}-apple-darwin.zip"
+    if sistema == "Windows" and amd:
+        return "deno-x86_64-pc-windows-msvc.zip"
+    return None
+
+
+def _bajar(url, destino, tope):
+    """Descarga con tope de tamano; devuelve los bytes escritos."""
+    peticion = urllib.request.Request(url, headers={"User-Agent": "Ondine-complemento-youtube"})
+    escritos = 0
+    with urllib.request.urlopen(peticion, timeout=60) as r, open(destino, "wb") as f:
+        while bloque := r.read(1024 * 256):
+            escritos += len(bloque)
+            if escritos > tope:
+                raise RuntimeError("la descarga pasa del tamano esperado")
+            f.write(bloque)
+    return escritos
+
+
+def instalar_deno():
+    """Baja deno a la carpeta del complemento, una vez. Devuelve la ruta o None.
+
+    No toca el sistema ni pide permisos: es un fichero dentro del complemento.
+    Se verifica el zip contra el .sha256sum oficial antes de abrirlo y se prueba
+    que arranca antes de darlo por bueno. Si algo falla no queda nada a medias.
+    """
+    zip_nombre = _zip_de_deno()
+    if not zip_nombre:
+        return None
+    carpeta = _carpeta_herramientas()
+    try:
+        os.makedirs(carpeta, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=carpeta) as tmp:
+            ruta_zip = os.path.join(tmp, zip_nombre)
+            _bajar(_DENO_URL + zip_nombre, ruta_zip, _DENO_TOPE)
+            suma = os.path.join(tmp, "suma")
+            _bajar(_DENO_URL + zip_nombre + ".sha256sum", suma, 4096)
+            esperado = open(suma, encoding="utf-8").read().split()[0].lower()
+            real = hashlib.sha256(open(ruta_zip, "rb").read()).hexdigest()
+            if real != esperado:
+                return None
+            ejecutable = "deno.exe" if os.name == "nt" else "deno"
+            with zipfile.ZipFile(ruta_zip) as z:
+                if ejecutable not in z.namelist():
+                    return None
+                with z.open(ejecutable) as origen, open(os.path.join(tmp, ejecutable), "wb") as f:
+                    shutil.copyfileobj(origen, f)
+            candidato = os.path.join(tmp, ejecutable)
+            os.chmod(candidato, 0o755)
+            prueba = subprocess.run([candidato, "--version"], capture_output=True, timeout=30)
+            if prueba.returncode != 0:
+                return None
+            final = os.path.join(carpeta, ejecutable)
+            os.replace(candidato, final)
+            return final
+    except Exception:
+        return None
+
+
+def asegurar_motor_js():
+    """Como motor_js, pero si no hay ninguno intenta instalar deno antes de rendirse."""
+    js = motor_js()
+    if js is None:
+        decir(tipo="progreso", avance=0.0,
+              texto="YouTube necesita un motor de JavaScript. Instalando deno (solo esta vez)...")
+        if instalar_deno():
+            js = motor_js()
+    return js
 
 
 def listar(fuente):
@@ -547,6 +669,16 @@ def _descargar_un_video(orden, indice, total):
     return (rutas, []) if proc.returncode == 0 and rutas else ([], ultimas)
 
 
+_BLOQUEADO = re.compile(r"blocked it|not available in your country|private video|"
+                        r"video unavailable|has been removed|account.*terminated|"
+                        r"copyright|members-only", re.I)
+
+
+def _bloqueado(lineas):
+    """¿Dice yt-dlp que el video esta bloqueado, privado o retirado, y no que falle el formato?"""
+    return any(_BLOQUEADO.search(l or "") for l in lineas or [])
+
+
 def traer(argumentos):
     """Descarga los videos publicos elegidos, como maximo a 480p."""
     ids, destino, reparo = _peticion_de_descarga(argumentos)
@@ -560,7 +692,7 @@ def traer(argumentos):
     ficheros = []
     fallos = []
     total = len(ids)
-    js = motor_js()
+    js = asegurar_motor_js()
     for i, ident in enumerate(ids, 1):
         decir(tipo="progreso", avance=(i - 1) / total,
               texto=f"Descargando video {i} de {total}")
@@ -583,6 +715,11 @@ def traer(argumentos):
         # Si la descarga falla por cualquier motivo (403, formatos web no
         # disponibles o bloqueo de cliente), se reintenta con el cliente de
         # Android, que ofrece el formato completo público y no se bloquea.
+        # Un video que su titular ha bloqueado, o que es privado, no cambia con otro
+        # cliente: reintentarlo solo tapaba el motivo real con «formato no disponible».
+        if not rutas and _bloqueado(ultimas):
+            fallos.append(f"{ident}: {ultimas[-1]}")
+            continue
         if not rutas:
             decir(tipo="progreso", avance=(i - 1) / total,
                   texto=f"Probando otra fuente publica para el video {i} de {total}")
