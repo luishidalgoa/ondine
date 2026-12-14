@@ -19,6 +19,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 
@@ -325,20 +326,37 @@ def motor_js():
     por su cuenta; sin ningun motor YouTube devuelve unicamente las miniaturas y
     todo formato real falla con «Requested format is not available». Se mira, por
     este orden, deno en el PATH, el que trae el propio complemento, y node, bun o
-    quickjs; a los dos ultimos grupos se les dice a yt-dlp cual usar.
+    bun; salvo al deno del PATH, a yt-dlp se le dice cual usar. Uno mas antiguo de lo
+    que yt-dlp admite no cuenta: lo descartaria el y nadie instalaria uno bueno.
     """
-    if shutil.which("deno"):
+    en_path = shutil.which("deno")
+    if en_path and _vale("deno", en_path):
         return []
     # Ondine lanza el complemento con un PATH minimo: el deno que instala su script
     # oficial vive en ~/.deno/bin, que no esta en el, y yt-dlp no lo veia aunque
     # estuviera instalado. Se busca tambien en los sitios habituales.
-    if propio := _deno_propio() or _deno_en_sitios_habituales():
-        return ["--js-runtimes", f"deno:{propio}"]
-    for nombre in ("node", "bun", "quickjs"):
+    for propio in (_deno_propio(), _deno_en_sitios_habituales()):
+        if propio and _vale("deno", propio):
+            return ["--js-runtimes", f"deno:{propio}"]
+    for nombre in ("node", "bun"):
         ruta = shutil.which(nombre) or _en_sitios_habituales(nombre)
-        if ruta:
+        if ruta and _vale(nombre, ruta):
             return ["--js-runtimes", f"{nombre}:{ruta}"]
     return None
+
+
+# Los minimos de yt-dlp (utils/_jsruntime.py).
+_MINIMOS = {"deno": (2, 3, 0), "node": (22, 0, 0), "bun": (1, 2, 11)}
+
+
+def _vale(nombre, ruta):
+    """¿Contesta a --version con una version que yt-dlp admita?"""
+    try:
+        r = subprocess.run([ruta, "--version"], capture_output=True, text=True, timeout=30)
+        m = re.search(r"(\d+)\.(\d+)\.(\d+)", r.stdout or "")
+    except Exception:
+        return False
+    return bool(m) and tuple(map(int, m.groups())) >= _MINIMOS[nombre]
 
 
 def _en_sitios_habituales(nombre):
@@ -366,8 +384,8 @@ def _zip_de_deno():
         return f"deno-{'aarch64' if arm else 'x86_64'}-unknown-linux-gnu.zip"
     if sistema == "Darwin" and (arm or amd):
         return f"deno-{'aarch64' if arm else 'x86_64'}-apple-darwin.zip"
-    if sistema == "Windows" and amd:
-        return "deno-x86_64-pc-windows-msvc.zip"
+    if sistema == "Windows" and (arm or amd):
+        return f"deno-{'aarch64' if arm else 'x86_64'}-pc-windows-msvc.zip"
     return None
 
 
@@ -384,6 +402,25 @@ def _bajar(url, destino, tope):
     return escritos
 
 
+def _suma_de(texto):
+    """El sha256 del fichero .sha256sum: «hash  fichero» en Linux y macOS, y en
+    Windows la salida de Get-FileHash («Hash : EFDE...», en mayusculas)."""
+    m = re.search(r"\b[0-9a-fA-F]{64}\b", texto)
+    return m.group(0).lower() if m else None
+
+
+def _limpiar_restos(carpeta):
+    """Si se cancela a media descarga, Ondine mata el proceso y la temporal se queda.
+    Solo las de hace mas de una hora, para no pisar otra instalacion en marcha."""
+    for n in os.listdir(carpeta):
+        ruta = os.path.join(carpeta, n)
+        try:
+            if n.startswith("instalando-") and time.time() - os.path.getmtime(ruta) > 3600:
+                shutil.rmtree(ruta, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def instalar_deno():
     """Baja deno a la carpeta del complemento, una vez. Devuelve la ruta o None.
 
@@ -397,13 +434,16 @@ def instalar_deno():
     carpeta = _carpeta_herramientas()
     try:
         os.makedirs(carpeta, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=carpeta) as tmp:
+        _limpiar_restos(carpeta)
+        with tempfile.TemporaryDirectory(dir=carpeta, prefix="instalando-") as tmp:
             ruta_zip = os.path.join(tmp, zip_nombre)
             _bajar(_DENO_URL + zip_nombre, ruta_zip, _DENO_TOPE)
             suma = os.path.join(tmp, "suma")
             _bajar(_DENO_URL + zip_nombre + ".sha256sum", suma, 4096)
-            esperado = open(suma, encoding="utf-8").read().split()[0].lower()
-            real = hashlib.sha256(open(ruta_zip, "rb").read()).hexdigest()
+            with open(suma, encoding="utf-8-sig", errors="replace") as f:
+                esperado = _suma_de(f.read())
+            with open(ruta_zip, "rb") as f:
+                real = hashlib.sha256(f.read()).hexdigest()
             if real != esperado:
                 return None
             ejecutable = "deno.exe" if os.name == "nt" else "deno"
@@ -424,12 +464,12 @@ def instalar_deno():
         return None
 
 
-def asegurar_motor_js():
+def asegurar_motor_js(avance=0.0):
     """Como motor_js, pero si no hay ninguno intenta instalar deno antes de rendirse."""
     js = motor_js()
     if js is None:
-        decir(tipo="progreso", avance=0.0,
-              texto="YouTube necesita un motor de JavaScript. Instalando deno (solo esta vez)...")
+        decir(tipo="progreso", avance=avance,
+              texto="YouTube necesita un motor de JavaScript. Bajando deno, unos 40 MB (solo esta vez)...")
         if instalar_deno():
             js = motor_js()
     return js
@@ -552,7 +592,7 @@ def _descripciones(exe, fuente, cuantos):
     Si falla no se aborta: se devuelve lo que haya. Quedarse sin lista por no
     poder leer un extra seria cambiar un dato de mas por todos los datos.
     """
-    orden = [exe, "--no-warnings", *(motor_js() or []),
+    orden = [exe, "--no-warnings", *((motor_js() or []) if admite_js_runtimes(version_ytdlp(exe)) else []),
              # Sin esto YouTube contesta «This video is not available» a la
              # ficha del video, aunque la lista se lea sin problema.
              "--extractor-args", "youtube:player_client=web_safari",
@@ -669,14 +709,30 @@ def _descargar_un_video(orden, indice, total):
     return (rutas, []) if proc.returncode == 0 and rutas else ([], ultimas)
 
 
-_BLOQUEADO = re.compile(r"blocked it|not available in your country|private video|"
-                        r"video unavailable|has been removed|account.*terminated|"
-                        r"copyright|members-only", re.I)
+def version_ytdlp(exe):
+    """La version que dice tener (una fecha, «2026.12.12»), o "" si no contesta."""
+    try:
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=30)
+        v = (r.stdout or "").strip()
+    except Exception:
+        return ""
+    return v if re.match(r"\d{4}\.\d{2}\.\d{2}", v) else ""
 
 
-def _bloqueado(lineas):
-    """¿Dice yt-dlp que el video esta bloqueado, privado o retirado, y no que falle el formato?"""
-    return any(_BLOQUEADO.search(l or "") for l in lineas or [])
+def admite_js_runtimes(version):
+    """--js-runtimes es de finales de 2025: a uno anterior le hace fallar TODO.
+
+    Si no se sabe la version se asume que si, que es lo normal hoy.
+    """
+    return not version or version >= "2025.11"
+
+
+def aviso_de_version(exe, version):
+    """La causa mas comun de que fallen de golpe descargas que antes iban."""
+    cual = f" (tienes la {version})" if version else ""
+    return (f" Puede que yt-dlp este desfasado{cual}: YouTube cambia a menudo y las versiones "
+            f"viejas dejan de funcionar, a veces con mensajes que parecen otra cosa. Actualizalo "
+            f"con «{exe} -U» (si lo instalaste con pip: «pip install -U \"yt-dlp[default]\"») y vuelve a probar.")
 
 
 def traer(argumentos):
@@ -692,7 +748,10 @@ def traer(argumentos):
     ficheros = []
     fallos = []
     total = len(ids)
-    js = asegurar_motor_js()
+    version = version_ytdlp(exe)
+    usa_js = admite_js_runtimes(version)
+    js = motor_js() if usa_js else []
+    instalacion_intentada = False
     for i, ident in enumerate(ids, 1):
         decir(tipo="progreso", avance=(i - 1) / total,
               texto=f"Descargando video {i} de {total}")
@@ -712,22 +771,27 @@ def traer(argumentos):
         url = "https://www.youtube.com/watch?v=" + ident
         rutas, ultimas = _descargar_un_video(base + [url], i, total)
 
+        # Deno solo se instala si hace falta de verdad: algo ha fallado y no hay
+        # ningun motor de JavaScript. Muchos videos bajan sin el.
+        if not rutas and js is None and not instalacion_intentada:
+            instalacion_intentada = True
+            js = asegurar_motor_js((i - 1) / total)
+            if js:
+                base[1:1] = js
+                rutas, ultimas = _descargar_un_video(base + [url], i, total)
+
         # Si la descarga falla por cualquier motivo (403, formatos web no
         # disponibles o bloqueo de cliente), se reintenta con el cliente de
-        # Android, que ofrece el formato completo público y no se bloquea.
-        # Un video que su titular ha bloqueado, o que es privado, no cambia con otro
-        # cliente: reintentarlo solo tapaba el motivo real con «formato no disponible».
-        if not rutas and _bloqueado(ultimas):
-            fallos.append(f"{ident}: {ultimas[-1]}")
-            continue
+        # Android, que a veces ofrece el formato completo cuando los demas no.
         if not rutas:
             decir(tipo="progreso", avance=(i - 1) / total,
                   texto=f"Probando otra fuente publica para el video {i} de {total}")
             alternativa = base + ["--extractor-args",
                                   "youtube:player_client=android", url]
             rutas, segundo_error = _descargar_un_video(alternativa, i, total)
-            if segundo_error:
-                ultimas = segundo_error
+            # El motivo que se cuenta es el del PRIMER intento: el de Android suele
+            # ser «formato no disponible», que tapa lo que de verdad pasa.
+            ultimas = ultimas or segundo_error
 
         if rutas:
             ficheros.extend(rutas)
@@ -737,11 +801,12 @@ def traer(argumentos):
 
     if not ficheros:
         error("No se ha podido descargar ningun video. " + "; ".join(fallos)
+              + aviso_de_version(exe, version)
               + (_AVISO_SIN_JS if js is None else ""))
     if fallos:
         decir(tipo="progreso", avance=1.0,
               texto=f"Descarga terminada: {len(ficheros)} correctos y "
-                    f"{len(fallos)} no disponibles")
+                    f"{len(fallos)} no disponibles." + aviso_de_version(exe, version))
     decir(tipo="hecho", ficheros=ficheros)
 
 
