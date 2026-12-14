@@ -291,6 +291,28 @@ def buscar_ytdlp():
     return shutil.which("yt-dlp") or shutil.which("yt-dlp.exe")
 
 
+_AVISO_SIN_JS = (" yt-dlp necesita un motor de JavaScript para leer YouTube y no hay ninguno: "
+                 "instala deno (o node) y vuelve a probar. Sin el, YouTube solo ofrece "
+                 "miniaturas y aparece «Requested format is not available».")
+
+
+def motor_js():
+    """Argumentos para que yt-dlp use un motor de JavaScript, o None si no hay ninguno.
+
+    yt-dlp resuelve el reto de firma de YouTube con JavaScript. Solo activa deno
+    por su cuenta; sin ningun motor YouTube devuelve unicamente las miniaturas y
+    todo formato real falla con «Requested format is not available». Si hay node,
+    bun o quickjs pero no deno, se le dice cual usar.
+    """
+    if shutil.which("deno"):
+        return []
+    for nombre in ("node", "bun", "quickjs"):
+        ruta = shutil.which(nombre)
+        if ruta:
+            return ["--js-runtimes", f"{nombre}:{ruta}"]
+    return None
+
+
 def listar(fuente):
     if not fuente:
         error("Pega el enlace de una lista de reproduccion en la casilla de fuente.")
@@ -408,7 +430,7 @@ def _descripciones(exe, fuente, cuantos):
     Si falla no se aborta: se devuelve lo que haya. Quedarse sin lista por no
     poder leer un extra seria cambiar un dato de mas por todos los datos.
     """
-    orden = [exe, "--no-warnings",
+    orden = [exe, "--no-warnings", *(motor_js() or []),
              # Sin esto YouTube contesta «This video is not available» a la
              # ficha del video, aunque la lista se lea sin problema.
              "--extractor-args", "youtube:player_client=web_safari",
@@ -538,11 +560,13 @@ def traer(argumentos):
     ficheros = []
     fallos = []
     total = len(ids)
+    js = motor_js()
     for i, ident in enumerate(ids, 1):
         decir(tipo="progreso", avance=(i - 1) / total,
               texto=f"Descargando video {i} de {total}")
         base = [
             exe, "--no-playlist", "--no-warnings", "--newline", "--progress",
+            *(js or []),
             # Primero se intenta un formato completo: no necesita ffmpeg. Si no
             # existe, yt-dlp puede juntar video y audio. Nunca se elige mas de
             # 480p: es suficiente para este uso y evita bajar un original enorme.
@@ -575,7 +599,8 @@ def traer(argumentos):
         fallos.append(f"{ident}: {ultimas[-1] if ultimas else 'no disponible'}")
 
     if not ficheros:
-        error("No se ha podido descargar ningun video. " + "; ".join(fallos))
+        error("No se ha podido descargar ningun video. " + "; ".join(fallos)
+              + (_AVISO_SIN_JS if js is None else ""))
     if fallos:
         decir(tipo="progreso", avance=1.0,
               texto=f"Descarga terminada: {len(ficheros)} correctos y "

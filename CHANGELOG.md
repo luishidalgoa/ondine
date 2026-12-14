@@ -32,6 +32,12 @@ es un acuerdo de buena voluntad: está verificado.
 
 ## [Unreleased]
 
+### Corregido
+
+- **Complemento de YouTube sin motor de JavaScript.** Sin deno, node ni bun instalado, yt-dlp solo recibe
+  miniaturas de YouTube y todas las descargas fallaban con «Requested format is not available». El
+  complemento usa node o bun si no hay deno y, si no hay ninguno, el error dice que hay que instalar uno.
+
 ## [1.23.4] - 2026-12-12
 
 ### Corregido
