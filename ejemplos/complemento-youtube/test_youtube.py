@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from youtube import (_bloqueado, motor_js, _peticion_de_descarga, diagnostico_no_disponibles,
+from youtube import (_suma_de, _vale, motor_js, _peticion_de_descarga, diagnostico_no_disponibles,
                      es_accesible, es_residuo, ficha_aprovechable,
                      historias_del_modelo, limpiar, segmentos, titulo_completo,
                      traer)
@@ -90,6 +90,8 @@ class DescargarLosElegidos(unittest.TestCase):
                 "@@ONDINE_FILE@@" + fichero + "\n")
             with patch("youtube.shutil.which", return_value="yt-dlp"), \
                  patch("youtube.buscar_ytdlp", return_value="yt-dlp"), \
+                 patch("youtube.version_ytdlp", return_value=""), \
+                 patch("youtube.motor_js", return_value=[]), \
                  patch("youtube.subprocess.Popen", return_value=respuesta) as ejecutar, \
                  patch("youtube.decir") as decir:
                 traer(["abcdefghijk", "--destino", destino])
@@ -111,6 +113,8 @@ class DescargarLosElegidos(unittest.TestCase):
             with patch("youtube.shutil.which", return_value="yt-dlp"), \
                  patch("youtube.buscar_ytdlp", return_value="yt-dlp"), \
                  patch("youtube.buscar_ytdlp", return_value="yt-dlp"), \
+                 patch("youtube.version_ytdlp", return_value=""), \
+                 patch("youtube.motor_js", return_value=[]), \
                  patch("youtube.subprocess.Popen", side_effect=[bien, bloqueado, bloqueado]), \
                  patch("youtube.decir") as decir:
                 traer(["abcdefghijk", "lmnopqrstuv", "--destino", destino])
@@ -128,6 +132,8 @@ class DescargarLosElegidos(unittest.TestCase):
             bien = self.proceso("@@ONDINE_FILE@@" + fichero + "\n")
             with patch("youtube.shutil.which", return_value="yt-dlp"), \
                  patch("youtube.buscar_ytdlp", return_value="yt-dlp"), \
+                 patch("youtube.version_ytdlp", return_value=""), \
+                 patch("youtube.motor_js", return_value=[]), \
                  patch("youtube.subprocess.Popen", side_effect=[prohibido, bien]) as ejecutar, \
                  patch("youtube.decir"):
                 traer(["abcdefghijk", "--destino", destino])
@@ -307,7 +313,8 @@ class MotorDeJavaScript(unittest.TestCase):
                 s.ps = [patch("youtube.shutil.which",
                               side_effect=lambda n: "/usr/bin/" + n if n in presentes else None),
                         patch("youtube._deno_propio", return_value=None),
-                        patch("youtube._en_sitios_habituales", return_value=None)]
+                        patch("youtube._en_sitios_habituales", return_value=None),
+                        patch("youtube._vale", return_value=True)]
                 for p in s.ps: p.start()
             def __exit__(s, *a):
                 for p in s.ps: p.stop()
@@ -330,6 +337,8 @@ class MotorDeJavaScript(unittest.TestCase):
                                 returncode=1)
         with tempfile.TemporaryDirectory() as destino, \
              patch("youtube.asegurar_motor_js", return_value=None), \
+             patch("youtube.motor_js", return_value=None), \
+             patch("youtube.version_ytdlp", return_value=""), \
              patch("youtube.buscar_ytdlp", return_value="yt-dlp"), \
              patch("youtube._descargar_un_video", return_value=([], ["ERROR: Requested format is not available"])), \
              patch("youtube.decir"), \
@@ -339,28 +348,73 @@ class MotorDeJavaScript(unittest.TestCase):
         self.assertIn("deno", error.call_args.args[0])
 
 
-class VideoBloqueado(unittest.TestCase):
-    def test_un_bloqueo_del_titular_se_cuenta_tal_cual_y_no_se_reintenta(self):
-        msg = ("ERROR: [youtube] x: This video is not available. This video contains content "
-               "from luk internacional, who has blocked it from display on this website")
-        self.assertTrue(_bloqueado([msg]))
+class CuandoFalla(unittest.TestCase):
+    """El caso real: un yt-dlp de hace dos meses decia «bloqueado» y no lo estaba."""
+
+    def _traer(self, respuestas, js, version="2026.12.12", instalado=None):
         with tempfile.TemporaryDirectory() as destino, \
-             patch("youtube.asegurar_motor_js", return_value=[]), \
-             patch("youtube.buscar_ytdlp", return_value="yt-dlp"), \
-             patch("youtube._descargar_un_video", return_value=([], [msg])) as bajar, \
+             patch("youtube.version_ytdlp", return_value=version), \
+             patch("youtube.motor_js", return_value=js), \
+             patch("youtube.asegurar_motor_js", return_value=instalado) as instalar, \
+             patch("youtube.buscar_ytdlp", return_value="/x/yt-dlp"), \
+             patch("youtube._descargar_un_video", side_effect=respuestas) as bajar, \
              patch("youtube.decir"), \
              patch("youtube.error", side_effect=SystemExit) as error:
-            with self.assertRaises(SystemExit):
+            try:
                 traer(["abcdefghijk", "--destino", destino])
-        self.assertEqual(bajar.call_count, 1)
-        self.assertIn("blocked it", error.call_args.args[0])
+            except SystemExit:
+                pass
+        mensaje = error.call_args.args[0] if error.called else ""
+        return mensaje, [c.args[0] for c in bajar.call_args_list], instalar.call_count
 
-    def test_un_fallo_de_formato_no_es_un_bloqueo(self):
-        self.assertFalse(_bloqueado(["ERROR: Requested format is not available"]))
+    def test_se_cuenta_el_primer_motivo_y_como_actualizar(self):
+        mensaje, llamadas, _ = self._traer(
+            [([], ["ERROR: blocked it"]), ([], ["ERROR: Requested format is not available"])], js=[])
+        self.assertEqual(len(llamadas), 2)
+        self.assertIn("blocked it", mensaje)
+        self.assertNotIn("Requested format", mensaje)
+        self.assertIn("/x/yt-dlp -U", mensaje)
+        self.assertIn("2026.12.12", mensaje)
+
+    def test_si_baja_a_la_primera_no_se_instala_nada(self):
+        _, llamadas, instalaciones = self._traer([(["a.mp4"], [])], js=None)
+        self.assertEqual((len(llamadas), instalaciones), (1, 0))
+
+    def test_si_falla_sin_motor_se_instala_y_se_reintenta_con_el(self):
+        _, llamadas, instalaciones = self._traer(
+            [([], ["ERROR: x"]), (["a.mp4"], [])], js=None,
+            instalado=["--js-runtimes", "deno:/d"])
+        self.assertEqual(instalaciones, 1)
+        self.assertIn("deno:/d", llamadas[1])
+
+    def test_a_un_ytdlp_antiguo_no_se_le_pasa_js_runtimes(self):
+        mensaje, llamadas, instalaciones = self._traer(
+            [([], ["ERROR: x"]), ([], ["ERROR: y"])], js=["--js-runtimes", "deno:/d"],
+            version="2025.06.30")
+        self.assertNotIn("--js-runtimes", llamadas[0])
+        self.assertEqual(instalaciones, 0)
+        self.assertIn("2025.06.30", mensaje)
+
+
+class InstalarDeno(unittest.TestCase):
+    H = "ab" * 32
+
+    def test_suma_en_los_dos_formatos(self):
+        self.assertEqual(_suma_de(self.H + "  deno.zip\n"), self.H)
+        windows = ("\r\nAlgorithm : SHA256\r\nHash      : " + self.H.upper()
+                   + "\r\nPath      : C:\\a\\deno.zip\r\n")
+        self.assertEqual(_suma_de(windows), self.H)
+        self.assertIsNone(_suma_de("Not Found"))
+
+    def test_un_motor_antiguo_no_cuenta(self):
+        for salida, vale in (("v18.19.1", False), ("v22.0.0", True)):
+            with patch("youtube.subprocess.run", return_value=SimpleNamespace(stdout=salida)):
+                self.assertEqual(_vale("node", "node"), vale, salida)
 
     def test_deno_de_su_instalador_se_encuentra_fuera_del_path(self):
         with patch("youtube.shutil.which", return_value=None), \
              patch("youtube._deno_propio", return_value=None), \
+             patch("youtube._vale", return_value=True), \
              patch("youtube._en_sitios_habituales",
                    side_effect=lambda n: "/casa/.deno/bin/deno" if n == "deno" else None):
             self.assertEqual(motor_js(), ["--js-runtimes", "deno:/casa/.deno/bin/deno"])
