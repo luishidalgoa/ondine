@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from youtube import (_peticion_de_descarga, diagnostico_no_disponibles,
+from youtube import (_bloqueado, motor_js, _peticion_de_descarga, diagnostico_no_disponibles,
                      es_accesible, es_residuo, ficha_aprovechable,
                      historias_del_modelo, limpiar, segmentos, titulo_completo,
                      traer)
@@ -295,3 +295,72 @@ class LoQueDiceElModelo(unittest.TestCase):
 
     def test_si_solo_dice_el_titulo_que_ya_sabemos_no_aporta(self):
         self.assertIsNone(historias_del_modelo("El gorro de la suerte", self.TITULO))
+
+
+class MotorDeJavaScript(unittest.TestCase):
+    """Sin motor de JavaScript YouTube solo da miniaturas: el fallo real era este."""
+
+    def _con(self, presentes):
+        # Hermetico: ni el deno propio ni los sitios habituales de ESTA maquina cuentan.
+        class _Todo:
+            def __enter__(s):
+                s.ps = [patch("youtube.shutil.which",
+                              side_effect=lambda n: "/usr/bin/" + n if n in presentes else None),
+                        patch("youtube._deno_propio", return_value=None),
+                        patch("youtube._en_sitios_habituales", return_value=None)]
+                for p in s.ps: p.start()
+            def __exit__(s, *a):
+                for p in s.ps: p.stop()
+        return _Todo()
+
+    def test_con_deno_no_hace_falta_decir_nada(self):
+        with self._con({"deno", "node"}):
+            self.assertEqual(motor_js(), [])
+
+    def test_sin_deno_pero_con_node_se_le_dice_cual_usar(self):
+        with self._con({"node"}):
+            self.assertEqual(motor_js(), ["--js-runtimes", "node:/usr/bin/node"])
+
+    def test_sin_ninguno_devuelve_none(self):
+        with self._con(set()):
+            self.assertIsNone(motor_js())
+
+    def test_el_error_sin_motor_lo_explica(self):
+        fallo = SimpleNamespace(stdout=iter(["ERROR: Requested format is not available\n"]),
+                                returncode=1)
+        with tempfile.TemporaryDirectory() as destino, \
+             patch("youtube.asegurar_motor_js", return_value=None), \
+             patch("youtube.buscar_ytdlp", return_value="yt-dlp"), \
+             patch("youtube._descargar_un_video", return_value=([], ["ERROR: Requested format is not available"])), \
+             patch("youtube.decir"), \
+             patch("youtube.error", side_effect=SystemExit) as error:
+            with self.assertRaises(SystemExit):
+                traer(["abcdefghijk", "--destino", destino])
+        self.assertIn("deno", error.call_args.args[0])
+
+
+class VideoBloqueado(unittest.TestCase):
+    def test_un_bloqueo_del_titular_se_cuenta_tal_cual_y_no_se_reintenta(self):
+        msg = ("ERROR: [youtube] x: This video is not available. This video contains content "
+               "from luk internacional, who has blocked it from display on this website")
+        self.assertTrue(_bloqueado([msg]))
+        with tempfile.TemporaryDirectory() as destino, \
+             patch("youtube.asegurar_motor_js", return_value=[]), \
+             patch("youtube.buscar_ytdlp", return_value="yt-dlp"), \
+             patch("youtube._descargar_un_video", return_value=([], [msg])) as bajar, \
+             patch("youtube.decir"), \
+             patch("youtube.error", side_effect=SystemExit) as error:
+            with self.assertRaises(SystemExit):
+                traer(["abcdefghijk", "--destino", destino])
+        self.assertEqual(bajar.call_count, 1)
+        self.assertIn("blocked it", error.call_args.args[0])
+
+    def test_un_fallo_de_formato_no_es_un_bloqueo(self):
+        self.assertFalse(_bloqueado(["ERROR: Requested format is not available"]))
+
+    def test_deno_de_su_instalador_se_encuentra_fuera_del_path(self):
+        with patch("youtube.shutil.which", return_value=None), \
+             patch("youtube._deno_propio", return_value=None), \
+             patch("youtube._en_sitios_habituales",
+                   side_effect=lambda n: "/casa/.deno/bin/deno" if n == "deno" else None):
+            self.assertEqual(motor_js(), ["--js-runtimes", "deno:/casa/.deno/bin/deno"])
