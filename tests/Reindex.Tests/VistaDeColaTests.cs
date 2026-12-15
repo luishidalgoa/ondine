@@ -1,3 +1,4 @@
+using Ondine.Localizacion;
 using Ondine.Trabajos;
 
 namespace Ondine.Reindex.Tests;
@@ -28,6 +29,28 @@ public static class VistaDeColaTests
         CadaGrupoAbreConSuCabecera();
         SacarDeLaColaLoDevuelveALosAnalizados();
         LoQueSeComprimeVaArribaComoProcesando();
+        UnaFilaEnTandaCuentaSuAvanceYSuResultado();
+    }
+
+    private static void UnaFilaEnTandaCuentaSuAvanceYSuResultado()
+    {
+        var t = Textos.Instancia;
+        var fila = Fila("a.mkv");
+        fila.Procesando = true;
+        Program.Assert(fila.EstadoMostrado == t.MainEstadoProcesando,
+            "una fila que entra en la tanda sin nada que contar dice «Procesando»");
+
+        fila.Estado = string.Format(t.MainEstadoComprimiendoPct, 40);
+        Program.Assert(fila.EstadoMostrado == fila.Estado,
+            "mientras se comprime, la fila enseña su avance y no un «Procesando» fijo");
+
+        // El fallo: la fila ya acabó (resultado escrito) pero la tanda sigue con las demás.
+        fila.Estado = "OK · 100 MB";
+        Program.Assert(fila.Procesando && fila.EstadoMostrado == "OK · 100 MB",
+            "una fila terminada enseña su resultado aunque la tanda siga (antes seguía en «Procesando» hasta el final)");
+
+        fila.Procesando = false;
+        Program.Assert(fila.EstadoMostrado == "OK · 100 MB", "al acabar la tanda se queda el resultado");
     }
 
     private static void LoEncoladoVaArribaEnSuOrden()

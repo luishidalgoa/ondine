@@ -153,7 +153,13 @@ public sealed class VideoRow : INotifyPropertyChanged
     {
         get
         {
-            if (_procesando) return Textos.Instancia.MainEstadoProcesando;
+            // Dentro de una tanda la fila cuenta su propio avance («Comprimiendo 40 %») y, al acabar, su
+            // resultado. «Procesando» solo es lo que se dice mientras no hay nada más concreto: si mandara
+            // siempre, una fila ya terminada seguía diciendo «Procesando» hasta que acababa TODA la tanda.
+            if (_procesando)
+                return string.IsNullOrEmpty(_estado) || _estado == "…" || _estado == Textos.Instancia.Pendiente
+                    ? Textos.Instancia.MainEstadoProcesando
+                    : _estado;
             if (_grupo == Ondine.Trabajos.GrupoDeVideo.EnCola) return Textos.Instancia.MainEstadoEnCola;
             return _estado == Textos.Instancia.Pendiente ? "" : _estado;
         }
