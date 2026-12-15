@@ -160,6 +160,7 @@ public partial class OrganizarView : UserControl
         // buscador, el orden por cabecera y las bandas de temporada.
         _vista = new DataGridCollectionView(_filas);
         tabla.ItemsSource = _vista;
+        AjusteDeTabla.EstimarFilas(tabla, 36);   // sus filas de temporada llevan banda dentro
         listaCatalogos.ItemsSource = new ObservableCollection<CatalogoCard>();
 
         txtPlantilla.Text = LibraryTemplate.PatronPorDefecto;
