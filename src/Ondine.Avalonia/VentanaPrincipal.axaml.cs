@@ -93,6 +93,7 @@ public partial class VentanaPrincipal : Window
         relojPapelera.Tick += (_, _) => Reindex.PapeleraApp.FinalizarViejos();
         relojPapelera.Start();
         lst.ItemsSource = _rows;
+        AjusteDeTabla.EstimarFilas(lst, 34);
 #if DEV_BUILD
         // Compilación local/dev: se marca «dev» + hora del build para no confundirla con la
         // release de GitHub (misma versión) y saber si es la última que se acaba de compilar.

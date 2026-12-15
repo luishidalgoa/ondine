@@ -34,6 +34,15 @@ es un acuerdo de buena voluntad: está verificado.
 
 ### Corregido
 
+- **Estado «Procesando» que no se actualizaba.** En Comprimir, todas las filas de una tanda decían «Procesando»
+  hasta que acababa la tanda entera, aunque algunas ya hubieran terminado. Ahora cada fila enseña su avance
+  («Comprimiendo 40 %») y, al acabar, su resultado.
+- **Barra de scroll de las tablas.** En Comprimir y Organizar el pulgar de la barra salía mucho más pequeño de lo
+  que correspondía al contenido, porque el control estimaba toda la lista con la altura de la primera fila, que
+  lleva la banda del grupo. Ahora parte de la altura de una fila normal.
+
+### Corregido
+
 - **Complemento de YouTube sin motor de JavaScript.** Sin deno, node ni bun, yt-dlp solo recibe miniaturas de
   YouTube y todas las descargas fallaban con «Requested format is not available». Ahora el complemento busca
   el motor también donde lo deja su instalador (`~/.deno/bin`, que Ondine no tenía en el `PATH`), usa node o
