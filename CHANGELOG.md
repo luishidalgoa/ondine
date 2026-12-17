@@ -40,6 +40,10 @@ es un acuerdo de buena voluntad: está verificado.
 - **Barra de scroll de las tablas.** En Comprimir y Organizar el pulgar de la barra salía mucho más pequeño de lo
   que correspondía al contenido, porque el control estimaba toda la lista con la altura de la primera fila, que
   lleva la banda del grupo. Ahora parte de la altura de una fila normal.
+- **Comprimir con la GPU fallaba con «Invalid data found».** Algunos ficheros (rips raros) los lee la CPU pero no
+  el decodificador por hardware, y el motor reintentaba quitando los subtítulos, fallaba igual y escondía el motivo
+  real. Ahora, si la GPU decodificaba, reintenta ese fichero con la CPU antes de rendirse (solo ese fichero, no la
+  tanda). Si también falla, es que el fichero está dañado.
 
 ### Corregido
 
