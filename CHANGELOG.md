@@ -32,6 +32,8 @@ es un acuerdo de buena voluntad: está verificado.
 
 ## [Unreleased]
 
+## [1.23.5] - 2026-12-17
+
 ### Corregido
 
 - **Estado «Procesando» que no se actualizaba.** En Comprimir, todas las filas de una tanda decían «Procesando»
@@ -44,9 +46,6 @@ es un acuerdo de buena voluntad: está verificado.
   el decodificador por hardware, y el motor reintentaba quitando los subtítulos, fallaba igual y escondía el motivo
   real. Ahora, si la GPU decodificaba, reintenta ese fichero con la CPU antes de rendirse (solo ese fichero, no la
   tanda). Si también falla, es que el fichero está dañado.
-
-### Corregido
-
 - **Complemento de YouTube sin motor de JavaScript.** Sin deno, node ni bun, yt-dlp solo recibe miniaturas de
   YouTube y todas las descargas fallaban con «Requested format is not available». Ahora el complemento busca
   el motor también donde lo deja su instalador (`~/.deno/bin`, que Ondine no tenía en el `PATH`), usa node o
@@ -55,7 +54,6 @@ es un acuerdo de buena voluntad: está verificado.
 - **Complemento de YouTube: qué hacer cuando falla.** Un yt-dlp desfasado puede fallar con «formato no
   disponible» o «vídeo bloqueado» en vídeos que sí se ven. El error enseña ahora el motivo del primer intento,
   la versión de yt-dlp que tienes y cómo actualizarlo.
-
 
 ## [1.23.4] - 2026-12-12
 
