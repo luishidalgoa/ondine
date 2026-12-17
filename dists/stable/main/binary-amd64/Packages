@@ -1,18 +1,18 @@
 Package: ondine
 Architecture: amd64
-Version: 1.23.4
+Version: 1.23.5
 Priority: optional
 Section: video
 Maintainer: luishidalgoa <https://github.com/luishidalgoa/ondine>
 Installed-Size: 120156
 Depends: ffmpeg, hicolor-icon-theme, libnotify-bin
 Recommends: vlc
-Filename: pool/main/o/ondine/amd64/ondine_1.23.4_amd64.deb
-Size: 40625736
-MD5sum: 4221b263f1d6a5f9dfd71ad2c58e8df5
-SHA1: 9a28d69d7b9c67198a08ebe548763f12b8ad8bd1
-SHA256: 98ab570fff89b1885b3de0fe022fc84ec23461041cc0f27e4735a6d9a59d517b
-SHA512: ddc7b2f938105e16155103f23493b345841dfa3b13c22acf2666f7528d7f4e7a611ae3d627d3dc9641283f14cf6a623d61e06b5f0fd8563e6fdd864fd7845b02
+Filename: pool/main/o/ondine/amd64/ondine_1.23.5_amd64.deb
+Size: 40625204
+MD5sum: d0cd353a4a26dca80e43e4b5987e4c4c
+SHA1: 99b223769ec15b3a9da93ebd6fa84a5e50a82b10
+SHA256: 05d17aea87de322d83dc62277e31396d6f5237d1b6b9d7d2c891966e09c90065
+SHA512: b0f37c228e96d700d936b158a355e78d1098f7a977d4187453c6405f412fe02028f1db946918ab1bf3d056649fb26a8722ddaa35ac36e70b9d224f73f6d4e45f
 Homepage: https://github.com/luishidalgoa/ondine
 Description: Prepares your TV and film library for Plex and Jellyfin
  Ondine names and sorts a video library from a reference catalogue, compresses it
