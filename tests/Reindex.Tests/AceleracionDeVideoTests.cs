@@ -213,6 +213,14 @@ public static class AceleracionDeVideoTests
             Program.Assert(AceleracionDeVideo.EsFalloDeAceleracion(e),
                 $"se reconoce como fallo de aceleración: «{e.Split('\n')[0][..Math.Min(52, e.Split('\n')[0].Length)]}…»");
 
+        // «Datos no válidos» es de otra familia: se reintenta con la CPU, pero solo ese fichero.
+        Program.Assert(AceleracionDeVideo.EsDatosInvalidos("[out#0/mp4 @ 0000019631252cc0] Error writing trailer: Invalid data found when processing input"),
+            "«Invalid data found» se reconoce como datos no válidos");
+        Program.Assert(AceleracionDeVideo.EsDatosInvalidos("Task finished with error code: -1094995529"),
+            "y el código -1094995529 también");
+        Program.Assert(!AceleracionDeVideo.EsDatosInvalidos("No space left on device") && !AceleracionDeVideo.EsDatosInvalidos(""),
+            "y no se confunde con disco lleno ni con vacío");
+
         string[] ajenos =
         [
             "Could not open file : Permission denied",

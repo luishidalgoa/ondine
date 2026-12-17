@@ -974,6 +974,9 @@ public sealed class Engine
                 continue;
             }
 
+            // Solo ESTE fichero: si la GPU no puede con él no se le quita a toda la tanda.
+            bool sinGpuEsteFichero = false;
+
             // ---- construir argumentos ----
             List<string> BuildArgs(bool withSubs)
             {
@@ -984,7 +987,7 @@ public sealed class Engine
                 // del -ss y del -i. Sin -hwaccel_output_format a propósito: los fotogramas bajan
                 // a memoria de sistema para que el «scale» de CPU de más abajo pueda con ellos.
                 // Con él, la orden moriría al montar el grafo de filtros.
-                if (!aceleracionCaida)
+                if (!aceleracionCaida && !sinGpuEsteFichero)
                     a.AddRange(Objetivo.AceleracionDeVideo.Argumentos(aceleracion));
                 a.AddRange(ssAntes);        // el salto, ANTES de la entrada: busca por índice
                 a.AddRange(new[] { "-i", f });
@@ -1108,6 +1111,21 @@ public sealed class Engine
                         // no va a estar en el fichero siguiente, y son doce capítulos.
                         aceleracionCaida = true;
                         rep.Log(string.Format(t.MotorAceleracionCaida, aceleracion));
+                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                        (code, err) = await RunFfmpegAsync(BuildArgs(true).Append(tmp).ToList(), durSec, rep, ct);
+                    }
+
+                    // «Invalid data» con la GPU decodificando: o el fichero está roto, o el decodificador
+                    // por hardware no traga con ESTE flujo (pasa con rips raros que la CPU sí lee). No se
+                    // puede saber a priori, y la forma de saberlo es probar con la CPU. Va ANTES del
+                    // reintento sin subtítulos: ese quitaba los subtítulos, fallaba igual y tapaba el
+                    // motivo real. Solo para este fichero, no para la tanda.
+                    if (code != 0 && aceleracion is not null && !aceleracionCaida && !sinGpuEsteFichero
+                        && Objetivo.AceleracionDeVideo.EsDatosInvalidos(err)
+                        && !ct.IsCancellationRequested)
+                    {
+                        sinGpuEsteFichero = true;
+                        rep.Log(string.Format(t.MotorGpuNoPudoConEste, aceleracion));
                         try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                         (code, err) = await RunFfmpegAsync(BuildArgs(true).Append(tmp).ToList(), durSec, rep, ct);
                     }

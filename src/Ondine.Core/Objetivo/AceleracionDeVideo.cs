@@ -204,4 +204,21 @@ public static class AceleracionDeVideo
 
         return señas.Any(s => e.Contains(s, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>
+    /// Si el fallo fue «datos no válidos» (<c>AVERROR_INVALIDDATA</c>, -1094995529).
+    ///
+    /// <para>
+    /// Esto NO es <see cref="EsFalloDeAceleracion"/>, y por eso va aparte: con el fichero roto
+    /// la causa no es la tarjeta, y reintentar con la CPU solo tarda el doble en decirlo. Pero
+    /// con la GPU decodificando tampoco se puede descartar que sea ella, así que se prueba una
+    /// vez con la CPU y SOLO con ese fichero. Quien lo llama decide si había aceleración.
+    /// </para>
+    /// </summary>
+    public static bool EsDatosInvalidos(string? salidaDeError)
+    {
+        var e = salidaDeError ?? "";
+        return e.Contains("Invalid data found", StringComparison.OrdinalIgnoreCase)
+            || e.Contains("-1094995529", StringComparison.Ordinal);
+    }
 }

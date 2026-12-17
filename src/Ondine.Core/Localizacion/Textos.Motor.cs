@@ -80,6 +80,10 @@ public sealed partial class Textos
     /// esa tanda: si la tarjeta no esta, no va a estar en el fichero siguiente, y son doce
     /// capitulos.
     /// </summary>
+    public string MotorGpuNoPudoConEste => Idioma.Elegir(
+        "    hardware decoding ({0}) could not read this file (invalid data): trying again with the CPU",
+        "    la decodificacion por hardware ({0}) no pudo leer este fichero (datos no validos): se reintenta con la CPU");
+
     public string MotorAceleracionCaida => Idioma.Elegir(
         "hardware decoding ({0}) failed: carrying on with the CPU for the rest of the batch",
         "la decodificacion por hardware ({0}) fallo: se sigue con la CPU el resto de la tanda");
