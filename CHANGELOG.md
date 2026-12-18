@@ -32,6 +32,8 @@ es un acuerdo de buena voluntad: está verificado.
 
 ## [Unreleased]
 
+## [1.23.6] - 2026-12-19
+
 ### Corregido
 
 - **Películas con audio 5.1 que no se oían en Windows.** Al comprimir a MP4 un DTS, AC-3 o E-AC-3 de 5.1 con los
