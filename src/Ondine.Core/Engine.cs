@@ -24,6 +24,8 @@ internal sealed class FfStream
     [JsonPropertyName("bit_rate")] public string? BitRate { get; set; }
     [JsonPropertyName("r_frame_rate")] public string? RFrameRate { get; set; }
     [JsonPropertyName("channels")] public int? Channels { get; set; }
+    /// <summary>«5.1(side)», «stereo»…: cómo están colocados los canales, no solo cuántos son.</summary>
+    [JsonPropertyName("channel_layout")] public string? ChannelLayout { get; set; }
     [JsonPropertyName("tags")] public FfTags? Tags { get; set; }
     [JsonPropertyName("disposition")] public FfDisposition? Disposition { get; set; }
     public string Lang => Tags?.Language ?? "";
@@ -685,7 +687,7 @@ public sealed class Engine
             // El «title» y el «disposition» son para poder distinguir las pistas al quitarlas:
             // «spa» a secas no dice si es el doblaje bueno, y en subtítulos importa saber si son
             // los forzados o los completos.
-            "-show_entries", "stream=index,codec_type,codec_name,width,height,bit_rate,r_frame_rate,channels,disposition:stream_tags=language,title:format=bit_rate,duration,size",
+            "-show_entries", "stream=index,codec_type,codec_name,width,height,bit_rate,r_frame_rate,channels,channel_layout,disposition:stream_tags=language,title:format=bit_rate,duration,size",
             "-of", "json", "--", path
         });
         if (code != 0 || string.IsNullOrWhiteSpace(stdout)) return null;
@@ -1021,7 +1023,8 @@ public sealed class Engine
                     // convivio con seis suites de argumentos en verde.
                     var plan = Audio.PlanDeAudio.Para(
                         opt.Container, opt.AudioCodec, opt.AudioMezcla, opt.AudioBitrate,
-                        audio[i].CodecName ?? "", audio[i].Channels ?? 2, i);
+                        audio[i].CodecName ?? "", audio[i].Channels ?? 2, i,
+                        disposicionOrigen: audio[i].ChannelLayout);
 
                     // Se avisa UNA vez por fichero, no por pista: con seis idiomas dentro,
                     // seis lineas iguales en el registro tapan todo lo demas.

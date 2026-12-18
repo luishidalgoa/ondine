@@ -32,6 +32,7 @@ public static class PlanDeAudioTests
         Program.Seccion("El plan de audio de cada pista");
 
         SinTocarManda();
+        Aac51LateralSeColocaDetras();
         LoQueNoCabeSeRecodifica();
         LoPedidoASecas();
         BajarAEstereoObligaARehacer();
@@ -83,6 +84,38 @@ public static class PlanDeAudioTests
         Program.Assert(!webm.Codec.Copiar && webm.Codec.Codec == "libopus",
             $"y en WebM el respaldo es Opus, no AAC ({webm.Codec.Codec})");
         Program.Assert(webm.Kbps == 160, $"con el caudal por defecto de WebM ({webm.Kbps})");
+    }
+
+    /// <summary>
+    /// El caso de «El jorobado de Notre Dame»: DTS 5.1(side) a MP4. El AAC salía sin disposición
+    /// de canales y el reproductor de Windows no lo abría. Se probó a mano: con
+    /// <c>aformat=channel_layouts=5.1</c> se ve y se oye bien.
+    /// </summary>
+    private static void Aac51LateralSeColocaDetras()
+    {
+        var filtro = new[] { "-filter:a:0", "aformat=channel_layouts=5.1" };
+
+        var p = PlanDeAudio.Para("mp4", AudioElegido.Copiar, Mezcla.SinTocar, 0, "dts", 6, 0,
+                                 disposicionOrigen: "5.1(side)");
+        Program.Assert(!p.Codec.Copiar && p.Codec.Codec == "aac", "el DTS a MP4 se recodifica a AAC");
+        Program.Assert(p.Argumentos.Zip(p.Argumentos.Skip(1)).Any(x => x.First == filtro[0] && x.Second == filtro[1]),
+            $"y un 5.1 lateral se pasa a 5.1 estándar ({string.Join(" ", p.Argumentos)})");
+
+        var sinDato = PlanDeAudio.Para("mp4", AudioElegido.Copiar, Mezcla.SinTocar, 0, "dts", 6, 0);
+        Program.Assert(!sinDato.Argumentos.Contains("-filter:a:0"), "sin saber la disposición no se toca nada");
+
+        var yaTrasero = PlanDeAudio.Para("mp4", AudioElegido.Copiar, Mezcla.SinTocar, 0, "dts", 6, 0, "5.1");
+        Program.Assert(!yaTrasero.Argumentos.Contains("-filter:a:0"), "un 5.1 ya estándar queda como está");
+
+        var copiando = PlanDeAudio.Para("mkv", AudioElegido.Copiar, Mezcla.SinTocar, 0, "dts", 6, 0, "5.1(side)");
+        Program.Assert(copiando.Codec.Copiar && !copiando.Argumentos.Contains("-filter:a:0"),
+            "si se copia no hay filtro: copiar no toca los bytes");
+
+        var estereo = PlanDeAudio.Para("mp4", AudioElegido.Copiar, Mezcla.Estereo, 0, "dts", 6, 0, "5.1(side)");
+        Program.Assert(!estereo.Argumentos.Contains("-filter:a:0"), "y al bajar a estéreo la mezcla ya recoloca");
+
+        var ac3 = PlanDeAudio.Para("mkv", AudioElegido.Ac3, Mezcla.SinTocar, 0, "dts", 6, 0, "5.1(side)");
+        Program.Assert(!ac3.Argumentos.Contains("-filter:a:0"), "solo cuando el destino es AAC");
     }
 
     private static void LoPedidoASecas()

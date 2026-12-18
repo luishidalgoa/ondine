@@ -32,6 +32,13 @@ es un acuerdo de buena voluntad: está verificado.
 
 ## [Unreleased]
 
+### Corregido
+
+- **Películas con audio 5.1 que no se oían en Windows.** Al comprimir a MP4 un DTS, AC-3 o E-AC-3 de 5.1 con los
+  altavoces traseros en posición lateral, el AAC resultante salía sin una disposición de canales estándar y el
+  reproductor de Windows no lo abría (en Linux sí). Ahora ese audio se coloca como 5.1 estándar al recodificarlo a
+  AAC. El sonido es el mismo.
+
 ## [1.23.5] - 2026-12-17
 
 ### Corregido
