@@ -64,8 +64,12 @@ public static class PlanDeAudio
     /// <param name="codecOrigen">El <c>codec_name</c> que dio ffprobe.</param>
     /// <param name="canalesOrigen">Los canales que trae la pista.</param>
     /// <param name="indice">El índice de la pista en la salida.</param>
+    /// <param name="disposicionOrigen">
+    /// Cómo están colocados los canales según ffprobe («5.1(side)»…), o <c>null</c> si no se sabe.
+    /// </param>
     public static PlanDeUnaPista Para(string contenedor, AudioElegido pedido, Mezcla mezcla,
-                                     int kbpsPedido, string codecOrigen, int canalesOrigen, int indice)
+                                     int kbpsPedido, string codecOrigen, int canalesOrigen, int indice,
+                                     string? disposicionOrigen = null)
     {
         // La mezcla se decide ANTES que el códec: bajar a estéreo impide copiar, y ffmpeg no
         // avisa de eso — copiaría y se saltaría la mezcla en silencio, dejando el 5.1 intacto
@@ -87,9 +91,19 @@ public static class PlanDeAudio
                 ? kbpsPedido
                 : contenedor == "webm" ? KbpsWebm : MezclaDeAudio.BitratePorDefecto(m.CanalesFinales);
 
+        // Un 5.1 con los traseros en LATERAL («5.1(side)»: el de casi todo DTS, AC-3 y E-AC-3) que
+        // se recodifica a AAC sale sin una disposición estándar: ffprobe lo cuenta como «6
+        // channels» a secas y el reproductor de Windows no lo reproduce. Pasarlo a «5.1» (traseros
+        // detrás, la disposición que el AAC sí sabe declarar) lo arregla y no cambia lo que se oye.
+        // Solo si se recodifica a AAC y no se baja de canales: copiar no toca los bytes, y al
+        // bajar a estéreo la mezcla ya recoloca los canales.
+        var remapear = !d.Copiar && d.Codec == "aac" && !m.HayQueMezclar
+                       && string.Equals(disposicionOrigen, "5.1(side)", StringComparison.OrdinalIgnoreCase);
+
         return new(d, m, kbps,
                    CaudalIgnorado: d.Copiar && kbpsPedido > 0,
                    Argumentos: [.. CodecDeAudio.Argumentos(indice, d, kbps),
-                                .. MezclaDeAudio.Argumentos(indice, m)]);
+                                .. MezclaDeAudio.Argumentos(indice, m),
+                                .. (remapear ? new[] { $"-filter:a:{indice}", "aformat=channel_layouts=5.1" } : [])]);
     }
 }
